@@ -914,6 +914,25 @@ select {
 .chart-lastline-label.down { fill: var(--ys-down); }
 .chart-lastline-label.flat { fill: var(--ys-flat); }
 
+.chart-event-line {
+  stroke: #e3c884;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.chart-event-label {
+  fill: #e3c884;
+  font-family: var(--ys-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgb(12 10 20 / 78%);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
 .candle-wick { fill: none; stroke-width: 1; opacity: 0.82; }
 .candle-wick.up { stroke: var(--ys-up); }
 .candle-wick.down { stroke: var(--ys-down); }

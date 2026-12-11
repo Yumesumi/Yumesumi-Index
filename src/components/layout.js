@@ -1,7 +1,6 @@
-/* 站点外壳：导航、标题、状态、暂存提示与移动端菜单 */
+/* 站点外壳：导航、标题、状态与移动端菜单 */
 
-import { formatDateLong, pendingDates } from '../lib/data.js';
-import { icon } from './icons.js';
+import { formatDateLong } from '../lib/data.js';
 
 export const VIEW_META = {
   overview: { title: '指数概览', eyebrow: 'OVERVIEW', sub: 'K 线与详细历史' },
@@ -45,23 +44,6 @@ export function renderChrome(state) {
     mobileStatus.innerHTML = state.loadError
       ? '<span class="status-dot is-err"></span> 数据加载失败'
       : `<span class="status-dot is-ok"></span> ${state.published.length} 条正式记录 · ${state.summary?.lastDate ?? '—'}`;
-  }
-
-  const pending = pendingDates(state.pending);
-  const bar = document.getElementById('pending-bar');
-  if (pending.length) {
-    bar.hidden = false;
-    bar.innerHTML = `
-      <span class="pending-dot" aria-hidden="true"></span>
-      <span class="pending-text"><b>${pending.length}</b> 条记录只保存在当前浏览器，尚未写入仓库。</span>
-      <span class="pending-hint">发布请走 journal 脚本或导出 JSON 后 git push。</span>
-      <div class="pending-actions">
-        <button type="button" class="btn btn-sm" data-action="export-json">${icon('download', 14)}<span>导出发布</span></button>
-        <button type="button" class="btn btn-sm btn-danger" data-action="clear-local">${icon('trash', 14)}<span>清除暂存</span></button>
-      </div>`;
-  } else {
-    bar.hidden = true;
-    bar.innerHTML = '';
   }
 
   const title = state.view === 'overview'

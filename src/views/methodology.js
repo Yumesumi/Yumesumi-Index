@@ -17,7 +17,7 @@ export function renderMethodology(host, state) {
       <p class="eyebrow">METHODOLOGY · 规则</p>
       <div class="view-head-row">
         <h2>指数如何成立。</h2>
-        <p class="lede">YSI 不是金融资产。这里写清楚每一条数字从哪里来、如何计算，以及网页保存与 Git 发布的边界。</p>
+        <p class="lede">YSI 不是金融资产。这里写清楚每一条数字从哪里来、如何计算，以及数据如何发布。</p>
       </div>
     </section>
 
@@ -69,33 +69,30 @@ export function renderMethodology(host, state) {
         <ul class="rule-list">
           <li><b>正式数据</b>：仓库里的 <code>data/records.json</code>，也是站点唯一的数据源。</li>
           <li><b>指数元信息</b>：<code>data/index.json</code>。</li>
-          <li><b>浏览器暂存</b>：<code>localStorage</code> 键 <code>ysi.pending.v1</code>，只存在于当前设备。</li>
           <li><b>写作源文件</b>：<code>journal/YYYY-MM-DD.md</code>，由脚本合并进 JSON。</li>
         </ul>
         <p>日记正文支持一个收窄的 Markdown 子集：段落、标题、引用、列表、链接、图片。原始 HTML 会被转义，图片地址经过协议白名单。</p>
+        <p>本站是只读展示：网页不提供新建、编辑、导入或清除暂存入口，也不会向浏览器写入日记数据。</p>
         <div class="inline-actions">
-          <button type="button" class="btn" data-action="import-json">${icon('upload', 14)}<span>导入 JSON</span></button>
           <button type="button" class="btn" data-action="export-json">${icon('download', 14)}<span>导出 JSON</span></button>
           <button type="button" class="btn" data-action="export-csv">${icon('table', 14)}<span>导出 CSV</span></button>
-          <button type="button" class="btn btn-danger" data-action="clear-local">${icon('trash', 14)}<span>清除浏览器暂存</span></button>
         </div>
-        <p class="muted">清除只影响当前浏览器的 localStorage（仅 YSI 前缀数据），不会修改 data/records.json、GitHub 仓库或线上站点。</p>
       </section>
 
       <section class="panel glass-soft prose-card reveal">
         <p class="eyebrow">PUBLISH</p>
-        <h3>网页保存与 Git 发布</h3>
+        <h3>写作与 Git 发布</h3>
         <div class="compare-table">
           <div class="compare-row">
-            <b>保存记录</b>
-            <span>浏览器 localStorage 暂存区。刷新仍在，但仓库与线上站点没有变化。</span>
+            <b>写作源文件</b>
+            <span>在本地 <code>journal/YYYY-MM-DD.md</code> 写日记，网页只负责读取与展示。</span>
           </div>
           <div class="compare-row">
             <b>git commit &amp; push</b>
-            <span>真正写入 GitHub 仓库，GitHub Actions 构建并发布新版本。</span>
+            <span>把源文件合并进仓库，GitHub Actions 构建并发布新版本。</span>
           </div>
         </div>
-        <p>换句话说：网页里的「保存」是写日记，Git 提交才是发布日记。本站不实现 GitHub API 写入、OAuth 或 Token，也不会谎称已经改动了仓库。</p>
+        <p>本站不提供网页编辑，也不实现 GitHub API 写入、OAuth 或 Token；导出功能只用于备份，不会改动仓库或线上数据。</p>
         <h4>推荐流程</h4>
         <pre class="code-block"><code>node tools/journal.mjs new      # 新建今天的日记模板
 node tools/journal.mjs check    # 校验，不改任何文件

@@ -113,14 +113,8 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 4v16M15 4v16"/></svg>
             <span>导出 CSV</span>
           </button>
-          <button type="button" class="btn btn-primary" data-action="new">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            <span>新建记录</span>
-          </button>
         </div>
       </header>
-
-      <div id="pending-bar" class="pending-bar" hidden></div>
 
       <main id="view" class="view" tabindex="-1">
         <div class="boot" aria-label="正在加载">
@@ -151,7 +145,7 @@
           <span aria-hidden="true">/</span>
           <a href="#/methodology">指数说明</a>
         </p>
-        <p class="footer-note">网页里的「保存记录」只写入浏览器暂存；发布由 journal 脚本与 GitHub Actions 完成。本站不是金融市场。</p>
+        <p class="footer-note">本站为只读展示；日记在本地 journal/ 写作，由 journal 脚本与 GitHub Actions 发布。本站不是金融市场。</p>
       </footer>
     </div>
   </div>
@@ -173,7 +167,6 @@
         <a class="mobile-nav-link" href="#/methodology" data-nav="methodology"><span>03</span><b>说明</b><small>METHODOLOGY</small></a>
       </nav>
       <div class="mobile-nav-actions">
-        <button type="button" class="btn btn-primary" data-action="new">新建记录</button>
         <button type="button" class="btn" data-action="export-json">导出 JSON</button>
         <button type="button" class="btn" data-action="export-csv">导出 CSV</button>
       </div>

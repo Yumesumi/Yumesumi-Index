@@ -43,7 +43,7 @@ npm run preview   # 在 8099 端口预览 dist/
 │   │   ├── selectors.js        # 范围筛选、搜索、年份归档
 │   │   └── ambience.js         # 星场、显现动效、滚动状态、玻璃倾斜
 │   ├── components/
-│   │   ├── layout.js           # 导航、标题、状态、暂存提示
+│   │   ├── layout.js           # 导航、标题、状态
 │   │   ├── ui.js               # 模态框、Toast、下载、空状态
 │   │   ├── entry-card.js       # 日记单行条目与详情行情条
 │   │   ├── chart-controls.js   # 时间窗口与 MA7/25/99 控件
@@ -265,16 +265,11 @@ close: 1086
 
 同日期重复提交是更新；缺失日期不补造；价格缺失或不是整数时整体拒绝且不写入文件；`records.json` 中没有对应日记文件的记录会原样保留。
 
-### 网页保存 ≠ Git 提交
+### 站点只读
 
-| 行为 | 发生位置 | 影响 |
-|---|---|---|
-| 保存记录（网页按钮） | 浏览器 `localStorage`（键 `ysi.pending.v1`） | 只在本机可见，仓库与线上站点不变 |
-| `git commit & push` | 本地终端 / journal 脚本 | 真正发布，Actions 构建并更新站点 |
+网页端不提供新建、编辑、导入或清除浏览器缓存入口，也不会写入 `ysi.pending.v1` 之类的本地日记暂存。日记只在本地 `journal/YYYY-MM-DD.md` 写作，经脚本合并、Git 提交后由 Actions 发布。
 
-站点不实现 GitHub API 写入、OAuth 或 Token，也不会声称网页操作已经改动仓库。
-
-**清除浏览器暂存：** 日记页顶部的暂存提示条和「说明 → 数据」都提供「清除浏览器暂存」。它只删除当前浏览器中 `ysi.` 前缀的 localStorage / sessionStorage（以及 YSI 命名的 Cache Storage），不会修改 `data/records.json`、GitHub 仓库或线上站点，也不会清除 Cookie 或普通 HTTP 缓存。
+站点不实现 GitHub API 写入、OAuth 或 Token；导出 JSON / CSV 只用于备份，不会改动仓库或线上数据。
 
 ---
 
@@ -283,7 +278,7 @@ close: 1086
 ```bash
 npm run check          # 数据层 75 项 + 日记流程 38 项 + 正文渲染 21 项 + 源数据检查
 npm run build          # 构建并检查 dist/ 产物（CNAME、字体、数据、哈希资源）
-npm run check:e2e      # 104 项桌面/移动端/空数据/减少动效/暂存流程（需 playwright-core）
+npm run check:e2e      # 桌面/移动端/空数据/减少动效/只读边界/事件竖线（需 playwright-core）
 npm run check:subpath  # 20 项子路径部署验收（自动构建临时产物）
 npm run verify:production # 33 项线上检查（默认 https://index.yumesumi.cyou/）
 ```

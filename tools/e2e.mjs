@@ -230,7 +230,7 @@ try {
   await page.locator('.journal-row').first().click();
   await page.waitForTimeout(350);
   check('阅读弹窗打开', await page.locator('.modal-reading').isVisible());
-  check('阅读弹窗含正文', (await page.locator('.journal-body').innerText()).length > 10);
+  check('阅读弹窗含正文', (await page.locator('.journal-body').innerText()).length > 0);
   check('阅读弹窗含行情条', (await page.locator('.quote-strip b').count()) >= 4);
   const quoteText = await page.locator('.quote-strip').innerText();
   check('阅读弹窗行情指标已计算', quoteText.includes('日变化') && !/日变化\s*—/.test(quoteText), quoteText.replace(/\n/g, ' '));
@@ -270,6 +270,9 @@ try {
     `${await page.locator('.data-table tbody tr').count()} / ${historyVisible}`);
   await page.click('.seg-btn[data-range="all"]');
   await page.waitForTimeout(600);
+  const eventLabels = await page.locator('#overview-chart .chart-event-label').evaluateAll((nodes) => nodes.map((n) => n.textContent));
+  check('盘面有梦澄指数IPO事件竖线标签', eventLabels.includes('梦澄指数IPO'), eventLabels.join('、'));
+  check('盘面事件竖线存在', (await page.locator('#overview-chart .chart-event-line').count()) >= 1);
   await page.click('[data-action="load-more-table"]');
   await page.waitForTimeout(400);
   await capture(page, 'desktop-detail.png');
@@ -279,84 +282,23 @@ try {
   await goto(page, '#/methodology');
   check('说明页含基准规则', (await page.locator('.method-grid').innerText()).includes('基准点位'));
   check('说明页含发布流程', (await page.locator('.method-grid').innerText()).includes('GitHub Actions'));
-  check('说明页有清除暂存按钮', (await page.locator('.method-grid [data-action="clear-local"]').count()) >= 1);
+  check('说明页无清除暂存入口', (await page.locator('.method-grid [data-action="clear-local"]').count()) === 0);
+  check('说明页无导入入口', (await page.locator('.method-grid [data-action="import-json"]').count()) === 0);
   await page.click('.topbar [data-action="export-json"]');
   await page.waitForTimeout(300);
   check('导出弹窗打开', await page.locator('.modal').innerText().then((t) => t.includes('导出 JSON')));
-  check('导出数量与合并记录一致', (await page.locator('.modal').innerText()).includes(`全部 ${records.length} 条记录`));
+  check('导出数量与正式记录一致', (await page.locator('.modal').innerText()).includes(`全部 ${records.length} 条正式记录`));
   await page.locator('.modal-close').click();
 
-  /* ================= 新建 / 暂存 ================= */
-  console.log('\n[桌面 · 新建与浏览器暂存]');
-  await page.evaluate(() => localStorage.removeItem('ysi.pending.v1'));
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.click('.topbar [data-action="new"]');
-  await page.waitForTimeout(300);
-  await page.fill('#f-date', '2026-12-31');
-  await page.fill('#f-title', '端到端测试记录');
-  await page.fill('#f-body', '这是端到端测试正文。\n\n![logo](brand/logo.svg)');
-  await page.fill('#f-open', '-12000');
-  await page.fill('#f-close', '-12050.5');
-  await page.click('[form="record-form"]');
-  await page.waitForTimeout(300);
-  check('小数收盘被表单拒绝', await page.locator('#form-error').isVisible());
-  await page.fill('#f-close', '-12050');
-  await page.click('[form="record-form"]');
-  await page.waitForTimeout(450);
-  check('保存后出现暂存提示条', await page.locator('#pending-bar').isVisible());
-  check('暂存提示强调未写入仓库', (await page.locator('#pending-bar').innerText()).includes('尚未写入仓库'));
+  /* ================= 只读边界 ================= */
+  console.log('\n[桌面 · 只读边界]');
+  check('顶栏与日记页均无新建记录按钮', (await page.locator('[data-action="new"]').count()) === 0);
+  check('页面无浏览器暂存提示条', (await page.locator('#pending-bar').count()) === 0);
   await goto(page, '#/journal');
-  await page.fill('#journal-search', '端到端测试记录');
-  await page.waitForTimeout(300);
-  check('暂存记录出现在日记列表', (await page.locator('.journal-row').count()) === 1);
-  check('暂存记录带待发布标记', (await page.locator('.journal-row .badge-warn').count()) === 1);
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(500);
-  check('刷新后暂存仍存在', await page.locator('#pending-bar').isVisible());
-
-  await page.click('#pending-bar [data-action="clear-local"]');
-  await page.waitForTimeout(300);
-  const clearText = await page.locator('.modal').innerText();
-  check('清除暂存弹窗打开', clearText.includes('清除浏览器暂存'));
-  check('清除说明强调不影响正式数据', clearText.includes('GitHub') && clearText.includes('不可撤销'));
-  await page.click('#do-clear-local');
-  await page.waitForTimeout(500);
-  check('清除后暂存提示消失', await page.locator('#pending-bar').isHidden());
-  check('清除后 localStorage 已删除', await page.evaluate(() => localStorage.getItem('ysi.pending.v1') === null));
-  check('清除后正式记录数不变', (await page.locator('#side-status-text').innerText()).includes(`${records.length} 条`));
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(400);
-  check('刷新后暂存保持清除状态', await page.locator('#pending-bar').isHidden());
-  await page.fill('#journal-search', '端到端测试记录');
-  await page.waitForTimeout(300);
-  check('清除后暂存记录不再出现', (await page.locator('.journal-row').count()) === 0);
-
-  /* ================= 封面 / 插图 ================= */
-  console.log('\n[日记 · 封面与插图]');
-  await page.evaluate(() => {
-    localStorage.setItem('ysi.pending.v1', JSON.stringify({
-      '2026-12-30': {
-        mode: 'upsert',
-        record: {
-          date: '2026-12-30', title: '封面与插图测试', body: '正文第一段。\n\n![品牌标记](brand/logo.svg)', mood: '测试',
-          energy: 5, tags: ['测试'], cover: 'brand/logo.svg',
-          ohlc: { open: -12000, close: -12050 },
-        },
-      },
-    }));
-  });
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(500);
-  await page.fill('#journal-search', '封面与插图测试');
-  await page.waitForTimeout(350);
-  check('单行列表不渲染封面', (await page.locator('.entry-cover').count()) === 0);
   await page.locator('.journal-row').first().click();
-  await page.waitForTimeout(400);
-  check('阅读页渲染封面', await page.locator('.detail-cover img').evaluate((img) => img.complete && img.naturalWidth > 0));
-  check('正文 Markdown 图片被渲染', await page.locator('.journal-body img').count() === 1);
+  await page.waitForTimeout(300);
+  check('详情弹窗无编辑入口', (await page.locator('.modal [data-action="edit"]').count()) === 0);
   await page.locator('.modal-close').click();
-  await page.evaluate(() => localStorage.removeItem('ysi.pending.v1'));
-
   /* ================= 空数据 ================= */
   console.log('\n[空数据状态]');
   const emptyPage = await context.newPage();

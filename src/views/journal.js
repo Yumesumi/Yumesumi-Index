@@ -36,7 +36,6 @@ export function renderJournal(host, state) {
           </select>
           ${icon('chevronDown', 14)}
         </label>
-        <button type="button" class="btn btn-primary journal-new" data-action="new">${icon('plus', 15)}<span>新建记录</span></button>
       </div>
 
       <div class="archive-bar" id="archive-bar" aria-label="按年份筛选"></div>
@@ -79,8 +78,8 @@ export function renderJournal(host, state) {
       list.innerHTML = emptyState({
         eyebrow: state.query ? 'NO MATCH' : 'START HERE',
         title: state.query ? '没有匹配的记录' : '还没有任何记录',
-        text: state.query ? '换个关键词试试。搜索会覆盖标题、正文、标签和心境。' : '所有正式记录都手动创建。最低记录单位是一天，允许补记过去的日子。',
-        action: state.query ? '' : '<button type="button" class="btn btn-primary" data-action="new">写下第一条记录</button>',
+        text: state.query ? '换个关键词试试。搜索会覆盖标题、正文、标签和心境。' : '所有记录都来自仓库里的正式数据，最低记录单位是一天。',
+        action: '',
       });
     } else {
       list.innerHTML = `<div class="journal-list">${visible.map((record, i) => entryRow(record, i)).join('')}</div>`;

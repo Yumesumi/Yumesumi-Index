@@ -15,6 +15,8 @@ const PAD = { top: 26, right: 20, bottom: 36, left: 12 };
 const PAD_SM = { top: 22, right: 14, bottom: 32, left: 8 };
 const MIN_SPAN = 2 * DAY_MS;
 const MA_PERIODS = [7, 25, 99];
+/** 盘面事件标记：日期 + 竖线标签 */
+const EVENT_MARKERS = [{ date: '2026-07-15', label: '梦澄指数IPO' }];
 const observers = new WeakMap();
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -470,6 +472,29 @@ export function renderKLine(host, metrics, options = {}) {
       }
     }
 
+    /* ---- 事件竖线：仅当标记日期落在当前窗口内 ---- */
+    const visibleMarkers = [];
+    for (const marker of EVENT_MARKERS) {
+      const ms = dateToMs(marker.date);
+      if (ms < start || ms > end) continue;
+      const mx = x(ms);
+      if (mx < pad.left - 1 || mx > stageW - pad.right + 1) continue;
+      visibleMarkers.push(marker.label);
+      svg.append(el('line', {
+        x1: mx, x2: mx, y1: pad.top, y2: pad.top + plotH,
+        class: 'chart-event-line',
+      }));
+      const nearRight = mx > stageW - pad.right - 96;
+      const label = el('text', {
+        x: nearRight ? stageW - pad.right - 4 : clamp(mx + 6, pad.left + 4, stageW - pad.right - 4),
+        y: pad.top + 13,
+        'text-anchor': nearRight ? 'end' : 'start',
+        class: 'chart-event-label',
+      });
+      label.textContent = marker.label;
+      svg.append(label);
+    }
+
     if (!visibleItems.length) {
       const text = el('text', {
         x: pad.left + plotW / 2,
@@ -486,7 +511,7 @@ export function renderKLine(host, metrics, options = {}) {
     });
     svg.append(crosshair);
 
-    svg.setAttribute('aria-label', `K 线图，${isoFromMs(start)} 至 ${isoFromMs(end)}，共 ${visibleItems.length} 条记录`);
+    svg.setAttribute('aria-label', `K 线图，${isoFromMs(start)} 至 ${isoFromMs(end)}，共 ${visibleItems.length} 条记录${visibleMarkers.length ? `，事件标记：${visibleMarkers.join('、')}` : ''}`);
     host.dataset.chartStart = isoFromMs(start);
     host.dataset.chartEnd = isoFromMs(end);
     host.dataset.chartVisible = String(visibleItems.length);

@@ -153,7 +153,7 @@ try {
   await page.goto(`${pageUrl}/#/methodology`.replace(`${cacheBust}/`, `${cacheBust}`), { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('.method-grid', { timeout: 30000 });
   await page.waitForTimeout(400);
-  check('线上有清除浏览器暂存入口', (await page.locator('.method-grid [data-action="clear-local"]').count()) >= 1);
+  check('线上无网页编辑与清缓存入口', (await page.locator('[data-action="clear-local"], [data-action="new"], [data-action="import-json"], [data-action="edit"]').count()) === 0);
 } finally {
   await browser.close();
 }
