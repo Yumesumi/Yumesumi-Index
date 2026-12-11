@@ -219,6 +219,25 @@ function resolveRecord(entry, prevClose) {
 
 /* ---------------- 合并 ---------------- */
 
+/** writeRecords 实际写出的字段，用于判断一条记录是否真的发生了变化 */
+function recordPayload(r) {
+  const out = {
+    date: r.date,
+    title: r.title,
+    body: r.body,
+    mood: r.mood ?? '',
+    energy: r.energy ?? null,
+    tags: Array.isArray(r.tags) ? r.tags : [],
+  };
+  if (r.cover) out.cover = r.cover;
+  out.ohlc = { open: r.ohlc.open, close: r.ohlc.close };
+  return out;
+}
+
+function sameRecord(a, b) {
+  return JSON.stringify(recordPayload(a)) === JSON.stringify(recordPayload(b));
+}
+
 /**
  * 把日记合并进现有记录。
  * 规则：
@@ -239,8 +258,11 @@ function mergeRecords(existing, journalEntries) {
       errors.push({ fileName: entry.fileName, date: entry.record.date, errors: entryErrors });
       continue;
     }
-    if (byDate.has(candidate.date)) updated.push(candidate.date);
-    else added.push(candidate.date);
+    if (byDate.has(candidate.date)) {
+      // 只有内容真的变了才算更新；否则全量合并会把每一篇日记都列进更新，
+      // 导致提交信息被塞满所有日期。
+      if (!sameRecord(byDate.get(candidate.date), candidate)) updated.push(candidate.date);
+    } else added.push(candidate.date);
     byDate.set(candidate.date, candidate);
     prevClose = candidate.ohlc.close;
   }
@@ -254,22 +276,7 @@ function mergeRecords(existing, journalEntries) {
 }
 
 function writeRecords(records) {
-  const payload = records.map((r) => {
-    const out = {
-      date: r.date,
-      title: r.title,
-      body: r.body,
-      mood: r.mood ?? '',
-      energy: r.energy ?? null,
-      tags: Array.isArray(r.tags) ? r.tags : [],
-    };
-    if (r.cover) out.cover = r.cover;
-    out.ohlc = {
-      open: r.ohlc.open,
-      close: r.ohlc.close,
-    };
-    return out;
-  });
+  const payload = records.map(recordPayload);
   fs.writeFileSync(RECORDS_FILE, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
 }
 
