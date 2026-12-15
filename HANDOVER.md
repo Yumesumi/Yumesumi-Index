@@ -10,8 +10,9 @@
 
 ## 0. 当前状态
 
-- 当前 HEAD：`1d090e8 journal: 2026-12-14`
-- **工作区有一批未提交的重构改动，且没有推送：**
+- 本轮重构已提交并推送到 `main`，GitHub Actions 部署成功；线上站点已更新为新版。
+- 本地 `npm run verify:production` 已通过（33 项）；线上数据已是新版扁平结构。
+- 本轮主要改动：
   - 数据模型扁平化为 `{ date, title, body, open, close }`，移除了 `ohlc` 嵌套、`mood`、`energy`、`tags`、`cover`。
   - `journal/*.md` 全部迁移为 `journal/*.txt`（3,321 篇），正文改为纯文本；`TEMPLATE.txt` 与 `journal/README.md` 同步更新。
   - 删除 Markdown 渲染器、图片/封面展示、相关样式与 `public/images/`。
@@ -19,7 +20,6 @@
   - 日记搜索加防抖、图表重绘加 rAF 节流、移除无效的倾斜监听、修复移动端菜单与 skip link。
   - 测试迁移到 Node 内置 `node:test`；浏览器 e2e/子路径验收/线上验收更新路径探测与动态数据断言（**未**加入 GitHub Actions）。
   - 修复单日 commit 缺省 open 取到基准值、commit 误暂存整个 journal/、prune 不删源文件等问题。
-- 不要直接 commit / push；先 `git status` 与 diff review，等用户确认。
 - 最近一次本地验证见第 6 节。
 
 数据现状：
@@ -170,7 +170,7 @@ node tools/journal-e2e.mjs
 - `node tools/journal-e2e.mjs`：沙箱完整跑通 new → 空模板校验 → 合法提交 → 更新 → 缺省 open → 单日 commit 回归 → 非法拒绝 → 孤儿保留 → 远端推送 → prune。
 - `node tools/e2e.mjs`：浏览器桌面/移动/平板/减少动效/空数据/只读边界/事件竖线/纯文本正文/skip link/移动端菜单。
 - `node tools/acceptance.mjs`：子路径构建与路由验收。
-- `node tools/verify-production.mjs`：需线上已部署最新构建且网络可达，本地重构后尚未重新部署。
+- `node tools/verify-production.mjs`：只按 `YSI_PROXY` 启用代理（不继承宿主环境的 `HTTPS_PROXY`）；已对线上部署版本通过 33 项。
 
 ---
 
