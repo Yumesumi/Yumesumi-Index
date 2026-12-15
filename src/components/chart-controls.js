@@ -1,8 +1,7 @@
 /* 盘面控制：时间窗口按钮与 MA 开关 */
 
 import { RANGES, formatWindowLabel, rangeLabel } from '../lib/selectors.js';
-
-const MA_PERIODS = [7, 25, 99];
+import { MA_PERIODS } from '../lib/config.js';
 
 export function rangeButtons(state) {
   const custom = state.range === 'custom'

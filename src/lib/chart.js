@@ -8,15 +8,13 @@ import {
   dateToMs, directionClass, escapeHtml, formatDateLong, formatNumber,
   formatPct, movingAverage,
 } from './data.js';
+import { DEFAULT_BASE_VALUE, MA_PERIODS } from './config.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const DAY_MS = 86400000;
 const PAD = { top: 26, right: 20, bottom: 36, left: 12 };
 const PAD_SM = { top: 22, right: 14, bottom: 32, left: 8 };
 const MIN_SPAN = 2 * DAY_MS;
-const MA_PERIODS = [7, 25, 99];
-/** 盘面事件标记：日期 + 竖线标签 */
-const EVENT_MARKERS = [{ date: '2026-07-15', label: '梦澄指数IPO' }];
 const observers = new WeakMap();
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -43,7 +41,7 @@ function computeScale(visible, baseValue, extraValues = []) {
   let min = Infinity;
   let max = -Infinity;
   for (const m of visible) {
-    for (const value of [m.ohlc.open, m.ohlc.close]) {
+    for (const value of [m.open, m.close]) {
       if (Number.isFinite(value)) {
         min = Math.min(min, value);
         max = Math.max(max, value);
@@ -162,8 +160,8 @@ function tooltipHtml(m) {
     <div class="tip-date">${formatDateLong(m.date)}</div>
     ${m.title ? `<div class="tip-title">${escapeHtml(m.title)}</div>` : ''}
     <div class="tip-grid">
-      <div><span>开</span><b>${formatNumber(m.ohlc.open)}</b></div>
-      <div><span>收</span><b>${formatNumber(m.ohlc.close)}</b></div>
+      <div><span>开</span><b>${formatNumber(m.open)}</b></div>
+      <div><span>收</span><b>${formatNumber(m.close)}</b></div>
     </div>
     <div class="tip-change ${dir}">${sign}${formatNumber(Math.abs(m.change))}${pct}</div>
   `;
@@ -187,7 +185,8 @@ function lowerBound(items, ms) {
  * @param {Object} options { baseValue, maVisible, window, emptyText, animate, onWindowCommit }
  */
 export function renderKLine(host, metrics, options = {}) {
-  const baseValue = options.baseValue ?? 1000;
+  const baseValue = options.baseValue ?? DEFAULT_BASE_VALUE;
+  const eventMarkers = Array.isArray(options.events) ? options.events : [];
   let maVisible = {
     7: options.maVisible?.[7] ?? true,
     25: options.maVisible?.[25] ?? true,
@@ -204,7 +203,7 @@ export function renderKLine(host, metrics, options = {}) {
   }
 
   const all = metrics.map((m) => ({ ...m, ms: dateToMs(m.date) }));
-  const closes = all.map((m) => m.ohlc.close);
+  const closes = all.map((m) => m.close);
   const maSeries = {
     7: movingAverage(closes, 7),
     25: movingAverage(closes, 25),
@@ -380,7 +379,7 @@ export function renderKLine(host, metrics, options = {}) {
     /* ---- 最新价参考线：仅当全局最后一条在窗口内 ---- */
     const latest = all[all.length - 1];
     if (latest.ms >= start && latest.ms <= end) {
-      const lastY = y(latest.ohlc.close);
+      const lastY = y(latest.close);
       const dir = directionClass(latest.change);
       svg.append(el('line', {
         x1: pad.left, x2: stageW - pad.right, y1: lastY, y2: lastY,
@@ -390,7 +389,7 @@ export function renderKLine(host, metrics, options = {}) {
         x: stageW - pad.right, y: lastY - 7, 'text-anchor': 'end',
         class: `chart-lastline-label ${dir}`,
       });
-      label.textContent = `最新 ${formatNumber(latest.ohlc.close)}`;
+      label.textContent = `最新 ${formatNumber(latest.close)}`;
       svg.append(label);
     }
 
@@ -436,8 +435,8 @@ export function renderKLine(host, metrics, options = {}) {
     for (const m of visibleItems) {
       const cx = x(m.ms);
       const dir = directionClass(m.change);
-      const top = y(Math.max(m.ohlc.open, m.ohlc.close));
-      const bottom = top + Math.max(1, Math.abs(y(m.ohlc.open) - y(m.ohlc.close)));
+      const top = y(Math.max(m.open, m.close));
+      const bottom = top + Math.max(1, Math.abs(y(m.open) - y(m.close)));
       const left = coord(cx - candleWidth / 2);
       const right = coord(cx + candleWidth / 2);
       bodies[dir].push(`M${left} ${coord(top)}H${right}V${coord(bottom)}H${left}Z`);
@@ -474,7 +473,7 @@ export function renderKLine(host, metrics, options = {}) {
 
     /* ---- 事件竖线：仅当标记日期落在当前窗口内 ---- */
     const visibleMarkers = [];
-    for (const marker of EVENT_MARKERS) {
+    for (const marker of eventMarkers) {
       const ms = dateToMs(marker.date);
       if (ms < start || ms > end) continue;
       const mx = x(ms);
@@ -523,9 +522,18 @@ export function renderKLine(host, metrics, options = {}) {
     }
   };
 
+  let drawFrame = 0;
+  const requestDraw = () => {
+    if (drawFrame) return;
+    drawFrame = window.requestAnimationFrame(() => {
+      drawFrame = 0;
+      if (host.isConnected) draw();
+    });
+  };
+
   const setWindow = (startMs, endMs, { commit = false } = {}) => {
     current = normalize(startMs, endMs);
-    draw();
+    requestDraw();
     if (commit) commitWindow();
   };
 
@@ -615,7 +623,7 @@ export function renderKLine(host, metrics, options = {}) {
         const span = current.endMs - current.startMs;
         const delta = -(dx / dims.plotW) * span;
         current = normalize(current.startMs + delta, current.endMs + delta);
-        draw();
+        requestDraw();
         gesture.lastX = event.clientX;
       }
       return;

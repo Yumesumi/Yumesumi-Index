@@ -12,11 +12,12 @@
     "build": "vite build",
     "postbuild": "node tools/build-check.mjs --dist",
     "preview": "node tools/serve.mjs 8099",
-    "check": "node tools/verify.mjs && node tools/journal-verify.mjs && node tools/richtext-verify.mjs && node tools/build-check.mjs",
+    "check": "node --test tests/data.test.mjs tests/journal.test.mjs tests/plaintext.test.mjs && node tools/build-check.mjs",
     "check:subpath": "node tools/acceptance.mjs",
     "check:e2e": "node tools/e2e.mjs",
     "verify:production": "node tools/verify-production.mjs",
-    "journal": "node tools/journal.mjs"
+    "journal": "node tools/journal.mjs",
+    "test": "node --test tests/data.test.mjs tests/journal.test.mjs tests/plaintext.test.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.64.1",

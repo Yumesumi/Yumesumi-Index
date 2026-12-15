@@ -54,11 +54,13 @@ export function renderChrome(state) {
 
 let menuTrap = null;
 let menuReturnFocus = null;
+let menuCloseTimer = 0;
 
 export function openMobileNav() {
   const panel = document.getElementById('mobile-nav');
   if (!panel) return;
-  menuReturnFocus = document.activeElement;
+  clearTimeout(menuCloseTimer);
+  menuCloseTimer = 0;
   panel.hidden = false;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
@@ -101,7 +103,11 @@ export function closeMobileNav() {
     menuReturnFocus.focus({ preventScroll: true });
   }
   menuReturnFocus = null;
-  window.setTimeout(() => { panel.hidden = true; }, 240);
+  clearTimeout(menuCloseTimer);
+  menuCloseTimer = window.setTimeout(() => {
+    menuCloseTimer = 0;
+    panel.hidden = true;
+  }, 240);
 }
 
 export function toggleMobileNav() {

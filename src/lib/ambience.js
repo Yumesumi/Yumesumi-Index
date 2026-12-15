@@ -95,7 +95,9 @@ export function initStarField() {
   layer.append(frag);
 }
 
-/** 首次进入视口时渐进显现；同一元素只触发一次 */
+let revealObserver = null;
+
+/** 首次进入视口时渐进显现；同一元素只触发一次，复用同一个观察器 */
 export function initReveal(root = document) {
   const items = root.querySelectorAll('.reveal:not(.is-in)');
   if (!items.length) return;
@@ -103,14 +105,16 @@ export function initReveal(root = document) {
     items.forEach((item) => item.classList.add('is-in'));
     return;
   }
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add('is-in');
-      observer.unobserve(entry.target);
-    }
-  }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
-  items.forEach((item) => observer.observe(item));
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('is-in');
+        revealObserver.unobserve(entry.target);
+      }
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+  }
+  items.forEach((item) => revealObserver.observe(item));
 }
 
 export function initScrollState() {
@@ -119,55 +123,6 @@ export function initScrollState() {
   };
   update();
   window.addEventListener('scroll', update, { passive: true });
-}
-
-/** 玻璃卡片的轻微 3D 倾斜；触屏与减少动效环境直接跳过 */
-export function initTilt() {
-  if (reduceMotion() || !window.matchMedia?.('(pointer: fine)').matches) return;
-
-  let active = null;
-  let frame = 0;
-  let lastEvent = null;
-
-  const reset = (node) => {
-    if (!node) return;
-    node.style.setProperty('--rx', '0deg');
-    node.style.setProperty('--ry', '0deg');
-    node.style.setProperty('--mx', '50%');
-    node.style.setProperty('--my', '40%');
-  };
-
-  const apply = () => {
-    frame = 0;
-    if (!active || !lastEvent) return;
-    const rect = active.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const px = Math.min(1, Math.max(0, (lastEvent.clientX - rect.left) / rect.width));
-    const py = Math.min(1, Math.max(0, (lastEvent.clientY - rect.top) / rect.height));
-    active.style.setProperty('--ry', `${((px - 0.5) * 3).toFixed(2)}deg`);
-    active.style.setProperty('--rx', `${((0.5 - py) * 2.4).toFixed(2)}deg`);
-    active.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-    active.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-  };
-
-  document.addEventListener('pointermove', (event) => {
-    const node = event.target.closest?.('[data-tilt]') ?? null;
-    if (node !== active) {
-      reset(active);
-      active = node;
-    }
-    if (!active) return;
-    lastEvent = event;
-    if (!frame) frame = requestAnimationFrame(apply);
-  }, { passive: true });
-
-  const clear = () => {
-    reset(active);
-    active = null;
-    lastEvent = null;
-  };
-  document.addEventListener('pointerleave', clear, { passive: true });
-  window.addEventListener('scroll', clear, { passive: true });
 }
 
 export function refreshEnhancements(root) {

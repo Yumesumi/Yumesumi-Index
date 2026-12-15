@@ -10,8 +10,6 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(REPO, 'tools', 'shots');
 const PORT = 8123;
 const BASE = process.env.YSI_BASE || `http://127.0.0.1:${PORT}`;
-const CHROME = process.env.YSI_CHROME
-  || 'C:/Users/Yumesumi/AppData/Local/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe';
 
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -19,8 +17,7 @@ const records = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'records.json
 const last = records[records.length - 1];
 const years = new Set(records.map((r) => r.date.slice(0, 4)));
 
-const pw = await import('playwright-core');
-const { chromium } = pw.default ?? pw;
+const { launchChromium } = await import('./lib/browser.mjs');
 
 let pass = 0;
 let fail = 0;
@@ -55,7 +52,7 @@ if (!process.env.YSI_BASE) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await launchChromium();
 
 function watch(page) {
   const errors = [];
@@ -99,7 +96,7 @@ try {
   await goto(page);
 
   check('页面标题正确', (await page.title()).includes('梦澄指数'));
-  check('Hero 当前点位与最新收盘一致', (await page.locator('.market-value').innerText()).includes(Number(last.ohlc.close).toLocaleString('zh-CN', { maximumFractionDigits: 0 })));
+  check('Hero 当前点位与最新收盘一致', (await page.locator('.market-value').innerText()).includes(Number(last.close).toLocaleString('zh-CN', { maximumFractionDigits: 0 })));
   check('侧栏记录数与数据一致', (await page.locator('#side-status-text').innerText()).includes(`${records.length} 条`));
   check('顶栏返回主站按钮可见', await page.locator('.site-return').isVisible());
   check('返回主站地址正确', (await page.locator('.site-return').getAttribute('href')) === 'https://yumesumi.cyou/');
@@ -234,9 +231,14 @@ try {
   check('阅读弹窗含行情条', (await page.locator('.quote-strip b').count()) >= 4);
   const quoteText = await page.locator('.quote-strip').innerText();
   check('阅读弹窗行情指标已计算', quoteText.includes('日变化') && !/日变化\s*—/.test(quoteText), quoteText.replace(/\n/g, ' '));
+  check('阅读弹窗正文按纯文本展示', !(await page.locator('.journal-body').innerHTML()).includes('<img'));
   await page.screenshot({ path: path.join(OUT, 'desktop-journal-modal.png') });
   await page.locator('.modal-close').click();
   await page.waitForTimeout(250);
+  await page.locator('.skip-link').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  check('跳转主内容链接不改变路由', (await page.locator('#page-title').innerText()) === '日记归档');
   await capture(page, 'desktop-journal.png');
 
   /* ================= 历史 ================= */
@@ -249,8 +251,8 @@ try {
     String(await page.locator('.data-table tbody tr').count()));
   const firstRow = await page.locator('.data-table tbody tr').first().locator('td').allTextContents();
   check('行情表首行是最新日期', firstRow[0].includes(last.date), firstRow[0]);
-  check('行情表首行收盘正确', firstRow[2].replaceAll(',', '').trim() === String(last.ohlc.close),
-    `${firstRow[2]} / ${last.ohlc.close}`);
+  check('行情表首行收盘正确', firstRow[2].replaceAll(',', '').trim() === String(last.close),
+    `${firstRow[2]} / ${last.close}`);
   await page.click('[data-action="load-more-table"]');
   await page.waitForTimeout(400);
   check('行情表加载更多', (await page.locator('.data-table tbody tr').count()) === 240);
@@ -379,6 +381,11 @@ try {
   await mobile.click('.mobile-nav-link[data-nav="journal"]');
   await mobile.waitForTimeout(600);
   check('移动端菜单导航生效', (await mobile.locator('#page-title').innerText()) === '日记归档');
+  await mobile.click('.menu-btn');
+  await mobile.waitForTimeout(300);
+  await mobile.click('.mobile-nav-link[data-nav="journal"]');
+  await mobile.waitForTimeout(350);
+  check('点击当前页导航链接会关闭移动端菜单', await mobile.locator('#mobile-nav').isHidden());
   check('移动端日记无横向溢出', await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await capture(mobile, 'mobile-journal.png');
   check('移动端无 JS 错误', watchMobile.errors.length === 0, watchMobile.errors.join(' | '));

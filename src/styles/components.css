@@ -331,25 +331,6 @@ select {
   white-space: nowrap;
 }
 
-.badge-warn {
-  color: var(--ys-lavender-soft);
-  border-color: rgb(185 168 240 / 28%);
-  background: rgb(157 132 232 / 10%);
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.25rem;
-  padding: 0.1rem 0.42rem;
-  border: 1px solid rgb(157 132 232 / 14%);
-  border-radius: var(--ys-radius-xs);
-  background: rgb(157 132 232 / 7%);
-  color: var(--ys-lavender-soft);
-  font-size: 0.6rem;
-  white-space: nowrap;
-}
-
 .count-pill {
   display: inline-flex;
   align-items: center;
@@ -583,48 +564,9 @@ select {
   accent-color: var(--ys-lavender);
 }
 
-.ohlc-preview {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.9rem;
-  margin-block-start: 0.9rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--ys-border-subtle);
-  border-radius: var(--ys-radius-md);
-  background: rgb(5 5 12 / 42%);
-  font-size: 0.68rem;
-  color: var(--ys-text-muted);
-}
-
-.ohlc-preview b {
-  color: var(--ys-text-secondary);
-  font-weight: var(--ys-weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-.cover-preview {
-  margin-block-start: 0.5rem;
-  border: 1px solid var(--ys-border-subtle);
-  border-radius: var(--ys-radius-md);
-  overflow: hidden;
-  max-width: 18rem;
-}
-
-.cover-preview img {
-  width: 100%;
-  max-height: 10rem;
-  object-fit: cover;
-}
-
-/* ---------- 阅读正文 ---------- */
-
-.detail-meta {
-  margin-block-end: 0.75rem;
-}
-
 .quote-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
   margin-block-end: 1rem;
   border: 1px solid var(--ys-border-subtle);
@@ -656,19 +598,6 @@ select {
 
 .quote-strip small { font-size: 0.62rem; opacity: 0.8; }
 
-.detail-cover {
-  margin-block: 0.4rem 1.1rem;
-  border-radius: var(--ys-radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--ys-border-subtle);
-}
-
-.detail-cover img {
-  width: 100%;
-  max-height: 24rem;
-  object-fit: cover;
-}
-
 .journal-body {
   font-size: 0.9rem;
   line-height: 1.9;
@@ -677,82 +606,6 @@ select {
 }
 
 .journal-body > * + * { margin-block-start: 0.8rem; }
-
-.journal-body h3,
-.journal-body h4 {
-  margin-block-start: 1.4rem;
-  color: var(--ys-text);
-  font-weight: var(--ys-weight-medium);
-}
-
-.journal-body h3 { font-size: 1.05rem; }
-.journal-body h4 { font-size: 0.92rem; }
-
-.journal-body strong { color: var(--ys-text); font-weight: var(--ys-weight-semibold); }
-
-.journal-body a {
-  color: var(--ys-lavender-soft);
-  border-block-end: 1px solid rgb(185 168 240 / 30%);
-}
-
-.journal-body blockquote {
-  margin-block: 1rem;
-  padding: 0.6rem 0.9rem;
-  border-inline-start: 2px solid rgb(185 168 240 / 45%);
-  background: rgb(157 132 232 / 5%);
-  border-radius: 0 var(--ys-radius-md) var(--ys-radius-md) 0;
-  color: var(--ys-text-muted);
-  font-size: 0.82rem;
-}
-
-.journal-body ul,
-.journal-body ol {
-  padding-inline-start: 1.2rem;
-  list-style: disc;
-}
-
-.journal-body ol { list-style: decimal; }
-.journal-body li + li { margin-block-start: 0.25rem; }
-
-.journal-body img {
-  width: 100%;
-  border-radius: var(--ys-radius-md);
-  border: 1px solid var(--ys-border-subtle);
-}
-
-.journal-body .inline-image {
-  display: inline-block;
-  width: auto;
-  max-height: 2.2em;
-  vertical-align: middle;
-}
-
-.journal-body pre {
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--ys-border-subtle);
-  border-radius: var(--ys-radius-md);
-  background: rgb(3 2 10 / 60%);
-  overflow-x: auto;
-  font-size: 0.76rem;
-  line-height: 1.7;
-}
-
-.journal-body code {
-  font-size: 0.85em;
-}
-
-.journal-figure {
-  margin-block: 1.2rem;
-  display: grid;
-  gap: 0.45rem;
-}
-
-.journal-figure figcaption {
-  font-size: 0.66rem;
-  color: var(--ys-text-muted);
-  text-align: center;
-}
-
 .journal-body .is-muted { color: var(--ys-text-faint); }
 
 /* ---------- 提示与空状态 ---------- */
@@ -933,10 +786,6 @@ select {
   pointer-events: none;
 }
 
-.candle-wick { fill: none; stroke-width: 1; opacity: 0.82; }
-.candle-wick.up { stroke: var(--ys-up); }
-.candle-wick.down { stroke: var(--ys-down); }
-.candle-wick.flat { stroke: var(--ys-flat); }
 
 .candle-body { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .candle-body.up { fill: var(--ys-chart-hole); stroke: var(--ys-up); }
@@ -1138,7 +987,6 @@ select {
 }
 
 .data-table tbody tr:hover { background: rgb(157 132 232 / 5%); }
-.data-table tbody tr.is-draft { background: rgb(185 168 240 / 6%); }
 .data-table tbody tr:last-child td { border-block-end: 0; }
 
 .data-table .col-title {

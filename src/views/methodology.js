@@ -67,11 +67,18 @@ export function renderMethodology(host, state) {
         <p class="eyebrow">DATA</p>
         <h3>数据保存在哪里</h3>
         <ul class="rule-list">
-          <li><b>正式数据</b>：仓库里的 <code>data/records.json</code>，也是站点唯一的数据源。</li>
-          <li><b>指数元信息</b>：<code>data/index.json</code>。</li>
-          <li><b>写作源文件</b>：<code>journal/YYYY-MM-DD.md</code>，由脚本合并进 JSON。</li>
+          <li><b>正式数据</b>：仓库里的 <code>data/records.json</code>，每条记录只包含 <code>date</code>、<code>title</code>、<code>body</code>、<code>open</code>、<code>close</code>。</li>
+          <li><b>指数元信息</b>：<code>data/index.json</code>；图表事件标记在 <code>data/events.json</code>。</li>
+          <li><b>写作源文件</b>：<code>journal/YYYY-MM-DD.txt</code>，由脚本合并进 JSON。</li>
         </ul>
-        <p>日记正文支持一个收窄的 Markdown 子集：段落、标题、引用、列表、链接、图片。原始 HTML 会被转义，图片地址经过协议白名单。</p>
+        <p>日记正文是不支持 Markdown 的纯文本：原始 HTML 会被转义，空行分段，单换行保留为换行。站点不提供图片或其他多媒体插入。</p>
+        <pre class="code-block"><code>{
+  "date": "2026-10-27",
+  "title": "不急着给今天下结论",
+  "body": "在这里写入当天真实的日记。",
+  "open": 1074,
+  "close": 1086
+}</code></pre>
         <p>本站是只读展示：网页不提供新建、编辑、导入或清除暂存入口，也不会向浏览器写入日记数据。</p>
         <div class="inline-actions">
           <button type="button" class="btn" data-action="export-json">${icon('download', 14)}<span>导出 JSON</span></button>
@@ -85,7 +92,7 @@ export function renderMethodology(host, state) {
         <div class="compare-table">
           <div class="compare-row">
             <b>写作源文件</b>
-            <span>在本地 <code>journal/YYYY-MM-DD.md</code> 写日记，网页只负责读取与展示。</span>
+            <span>在本地 <code>journal/YYYY-MM-DD.txt</code> 写日记，网页只负责读取与展示。</span>
           </div>
           <div class="compare-row">
             <b>git commit &amp; push</b>
@@ -98,19 +105,6 @@ export function renderMethodology(host, state) {
 node tools/journal.mjs check    # 校验，不改任何文件
 node tools/journal.mjs commit   # 合并 + commit + push</code></pre>
         <p>推送后 GitHub Actions 会安装依赖、运行校验、构建 <code>dist/</code> 并部署到 GitHub Pages。构建失败不会发布新版本。</p>
-      </section>
-
-      <section class="panel glass-soft prose-card reveal">
-        <p class="eyebrow">IMAGES</p>
-        <h3>插图与封面</h3>
-        <p>封面是可选的 <code>cover</code> 字段；正文中的图片使用 Markdown 语法，单独成行时会渲染为图注段落。</p>
-        <pre class="code-block"><code>---
-title: 今天的标题
-cover: images/journal/2026-10-29.webp
----
-
-![傍晚的天空](images/journal/2026-10-29-sky.webp)</code></pre>
-        <p>图片放在 <code>public/images/journal/</code>，建议宽度不超过 1600px、使用 WebP、单张控制在 300KB 以内。图片按需懒加载，不会阻塞首屏。</p>
       </section>
 
       <section class="panel glass-soft prose-card reveal">

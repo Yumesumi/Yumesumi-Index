@@ -8,8 +8,6 @@ import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(REPO, 'tools', 'shots');
 const URL_BASE = process.env.YSI_PRODUCTION_URL || 'https://index.yumesumi.cyou/';
-const CHROME = process.env.YSI_CHROME
-  || 'C:/Users/Yumesumi/AppData/Local/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe';
 
 let pass = 0;
 let fail = 0;
@@ -46,11 +44,11 @@ check('HTML 含环境星场', html.includes('id="ambience-stars"'));
 
 const records = await (await fetchRetry(`${liveUrl.origin}/data/records.json${cacheBust}`, { headers: { 'cache-control': 'no-cache' } })).json();
 check('线上数据可读取', Array.isArray(records) && records.length > 0, String(records.length));
-check('线上点位全部为整数', records.every((r) => ['open', 'close'].every((k) => Number.isInteger(r.ohlc[k]))));
-check('线上记录数为 3300', records.length === 3300, String(records.length));
+check('线上点位全部为整数', records.every((r) => ['open', 'close'].every((k) => Number.isInteger(r[k]))));
+check('线上记录结构为新版扁平格式', records.length > 0 && records.every((r) => ['date', 'title', 'body', 'open', 'close'].every((k) => k in r) && !('ohlc' in r)), String(records.length));
 const rateOf = (record) => {
   const previous = records[records.indexOf(record) - 1];
-  return (record.ohlc.close - previous.ohlc.close) / Math.abs(previous.ohlc.close);
+  return (record.close - previous.close) / Math.abs(previous.close);
 };
 const crashSeven = records.filter((r) => r.date >= '2026-10-29' && r.date <= '2026-11-04');
 check('10-29 至 11-04 连续 7 日跌超 10%',
@@ -68,12 +66,10 @@ const httpUrl = `http://${liveUrl.host}/`;
 const httpRes = await fetchRetry(httpUrl, { redirect: 'manual' });
 check('HTTP 跳转到 HTTPS', [301, 302, 307, 308].includes(httpRes.status) && (httpRes.headers.get('location') || '').startsWith('https://'), `${httpRes.status} ${httpRes.headers.get('location')}`);
 
-const pw = await import('playwright-core');
-const { chromium } = pw.default ?? pw;
+const { launchChromium } = await import('./lib/browser.mjs');
 const proxy = process.env.YSI_PROXY || process.env.HTTPS_PROXY;
-const browser = await chromium.launch({
-  executablePath: CHROME,
-  args: ['--no-sandbox', ...(proxy ? [`--proxy-server=${proxy}`] : [])],
+const browser = await launchChromium({
+  args: proxy ? [`--proxy-server=${proxy}`] : [],
 });
 const errors = [];
 const failed = [];
@@ -91,7 +87,7 @@ try {
   await page.waitForSelector('#overview-chart .chart-stage', { timeout: 30000 });
   await page.waitForTimeout(900);
   check('页面标题正确', (await page.title()).includes('梦澄指数'));
-  check('最新点位已渲染', (await page.locator('.market-value').innerText()).includes(Number(records.at(-1).ohlc.close).toLocaleString('zh-CN', { maximumFractionDigits: 0 })));
+  check('最新点位已渲染', (await page.locator('.market-value').innerText()).includes(Number(records.at(-1).close).toLocaleString('zh-CN', { maximumFractionDigits: 0 })));
   check('记录数与线上数据一致', (await page.locator('#side-status-text').innerText()).includes(`${records.length} 条`));
   check('K 线已绘制', Number(await page.locator('#overview-chart').getAttribute('data-chart-visible')) > 0);
   check('线上 MA7/25/99 已绘制', await page.evaluate(() => ['7', '25', '99'].every((p) => document.querySelector(`#overview-chart .chart-ma-${p}`))));

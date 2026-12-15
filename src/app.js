@@ -4,12 +4,15 @@
    ========================================================= */
 
 import {
-  loadIndex, loadRecords, computeMetrics, computeSummary,
-  toCSV, toExportRecords, formatNumber, escapeHtml, assetUrl,
+  loadIndex, loadRecords, loadEvents, computeMetrics, computeSummary,
+  toCSV, toExportRecords, formatNumber, escapeHtml,
 } from './lib/data.js';
-import { renderJournalBody } from './lib/richtext.js';
 import {
-  initStarField, initScrollState, initTilt, refreshEnhancements,
+  DEFAULT_BASE_VALUE, DEFAULT_RANGE, HISTORY_PAGE_SIZE, JOURNAL_PAGE_SIZE,
+} from './lib/config.js';
+import { renderJournalBody } from './lib/plaintext.js';
+import {
+  initStarField, initScrollState, refreshEnhancements,
 } from './lib/ambience.js';
 import {
   renderChrome, toggleMobileNav, closeMobileNav, VIEW_META,
@@ -21,24 +24,24 @@ import { renderJournal } from './views/journal.js';
 import { renderMethodology } from './views/methodology.js';
 
 const VIEWS = Object.keys(VIEW_META);
-const PAGE_SIZE = 24;
 
 const state = {
   meta: null,
   published: [],
   invalid: [],
+  events: [],
   merged: [],
   metrics: [],
   summary: null,
   view: 'overview',
-  range: '90',
+  range: DEFAULT_RANGE,
   window: null,
   query: '',
   sort: 'desc',
   year: 'all',
   maVisible: { 7: true, 25: true, 99: true },
-  journalLimit: PAGE_SIZE,
-  historyLimit: 120,
+  journalLimit: JOURNAL_PAGE_SIZE,
+  historyLimit: HISTORY_PAGE_SIZE,
   loadError: null,
 };
 
@@ -122,7 +125,6 @@ function openDetail(date) {
     className: 'modal-reading',
     body: `
       ${entryMetaHtml(rec)}
-      ${rec.cover ? `<figure class="detail-cover"><img src="${assetUrl(rec.cover)}" alt="日记封面" loading="lazy" decoding="async"></figure>` : ''}
       <div class="journal-body">${renderJournalBody(rec.body)}</div>`,
     foot: '<button type="button" class="btn" data-action="close-modal">关闭</button>',
   });
@@ -139,14 +141,14 @@ function openExportDialog() {
   const rows = records.slice(-8).map((r) => `
     <tr>
       <td class="num">${r.date}</td>
-      <td class="num">${formatNumber(r.ohlc.close)}</td>
+      <td class="num">${formatNumber(r.close)}</td>
       <td>${escapeHtml(r.title)}</td>
       <td><span class="badge">正式</span></td>
     </tr>`).join('');
 
   const modal = openModal({
     title: '导出 JSON',
-    subtitle: 'PUBLISH',
+    subtitle: 'BACKUP',
     className: 'modal-wide',
     body: `
       <div class="notice">
@@ -186,8 +188,20 @@ function exportCSV() {
 function bindEvents() {
   document.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-action]');
-    if (!trigger) return;
+    if (!trigger) {
+      // 点击当前页面的移动端导航链接时 hash 不变，不会触发 hashchange，需要手动关闭菜单
+      if (event.target.closest('.mobile-nav-link')) closeMobileNav();
+      return;
+    }
     const action = trigger.dataset.action;
+    if (action === 'skip-main') {
+      event.preventDefault();
+      closeMobileNav();
+      const main = document.getElementById('view');
+      main?.focus({ preventScroll: true });
+      main?.scrollIntoView();
+      return;
+    }
     if (action !== 'toggle-menu' && action !== 'close-menu') closeMobileNav();
 
     if (action === 'view') { openDetail(trigger.dataset.date); return; }
@@ -212,21 +226,21 @@ function bindEvents() {
 async function init() {
   initStarField();
   initScrollState();
-  initTilt();
   normalizeHash();
   state.view = currentView();
   bindEvents();
   renderChrome(state);
 
   try {
-    const [meta, loaded] = await Promise.all([loadIndex(), loadRecords()]);
+    const [meta, loaded, events] = await Promise.all([loadIndex(), loadRecords(), loadEvents()]);
     state.meta = meta;
     state.published = loaded.records;
     state.invalid = loaded.invalid;
+    state.events = events;
   } catch (err) {
     state.loadError = err.message || String(err);
-    state.meta = state.meta ?? { base_value: 0, base_date: '', frequency: 'weekly' };
-    state.summary = computeSummary([], 0);
+    state.meta = state.meta ?? { base_value: DEFAULT_BASE_VALUE, base_date: '', frequency: 'daily' };
+    state.summary = computeSummary([], DEFAULT_BASE_VALUE);
     render();
     return;
   }

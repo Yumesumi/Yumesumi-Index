@@ -1,6 +1,7 @@
 /* 概览：当前指数 + K 线 + 页面底部的详细历史 */
 
 import { renderKLine } from '../lib/chart.js';
+import { HISTORY_PAGE_SIZE } from '../lib/config.js';
 import {
   directionClass, escapeHtml, formatDateLong, formatNumber, formatPct, formatSigned,
 } from '../lib/data.js';
@@ -12,8 +13,6 @@ import {
 } from '../components/chart-controls.js';
 import { emptyState } from '../components/ui.js';
 import { icon } from '../components/icons.js';
-
-const PAGE_SIZE = 120;
 
 function quoteTableHtml(data, state, window) {
   const rows = [...data].reverse();
@@ -36,10 +35,10 @@ function quoteTableHtml(data, state, window) {
         </thead>
         <tbody>
           ${visibleRows.map((m) => `
-            <tr class="${m.pending ? 'is-draft' : ''}">
+            <tr>
               <td class="num"><button type="button" class="link-btn" data-action="view" data-date="${m.date}">${m.date}</button></td>
-              <td class="num">${formatNumber(m.ohlc.open)}</td>
-              <td class="num strong">${formatNumber(m.ohlc.close)}</td>
+              <td class="num">${formatNumber(m.open)}</td>
+              <td class="num strong">${formatNumber(m.close)}</td>
               <td class="num ${directionClass(m.change)}">${formatSigned(m.change)}</td>
               <td class="num ${directionClass(m.change)}">${formatPct(m.changePct)}</td>
               <td class="col-title">${escapeHtml(m.title)}</td>
@@ -132,7 +131,7 @@ export function renderOverview(host, state, handlers = {}) {
   if (chartHost) {
     const onWindowCommit = (nextWindow) => {
       handlers.commitWindow?.(nextWindow);
-      state.historyLimit = PAGE_SIZE;
+      state.historyLimit = HISTORY_PAGE_SIZE;
       syncRangeButtons(host, state);
       syncMAButtons(host, state);
       paintWindow(nextWindow);
@@ -141,6 +140,7 @@ export function renderOverview(host, state, handlers = {}) {
     renderKLine(chartHost, state.metrics, {
       baseValue: meta.base_value,
       maVisible: state.maVisible,
+      events: state.events,
       window,
       animate: state.range !== 'custom',
       emptyText: rangeEmptyHint(state.metrics, window) || '还没有正式记录，图表不会凭空生成数据。',
@@ -153,7 +153,7 @@ export function renderOverview(host, state, handlers = {}) {
       if (rangeButton) {
         state.range = rangeButton.dataset.range;
         state.window = null;
-        state.historyLimit = PAGE_SIZE;
+        state.historyLimit = HISTORY_PAGE_SIZE;
         const nextWindow = resolveWindow(state.metrics, state.range, null);
         chartHost._chartState?.applyWindow(nextWindow);
         syncRangeButtons(host, state);
@@ -172,7 +172,7 @@ export function renderOverview(host, state, handlers = {}) {
 
   quotesEl?.addEventListener('click', (event) => {
     if (!event.target.closest('[data-action="load-more-table"]')) return;
-    state.historyLimit += PAGE_SIZE;
+    state.historyLimit += HISTORY_PAGE_SIZE;
     paintWindow(resolveWindow(state.metrics, state.range, state.window));
   });
 }

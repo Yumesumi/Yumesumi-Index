@@ -1,17 +1,16 @@
 /* 日记：检索、年份归档、分批加载与阅读入口 */
 
 import { refreshEnhancements } from '../lib/ambience.js';
-import { escapeHtml, groupByYear } from '../lib/data.js';
+import { JOURNAL_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '../lib/config.js';
+import { escapeHtml } from '../lib/data.js';
 import { archiveYears, journalMatches } from '../lib/selectors.js';
 import { entryRow } from '../components/entry-card.js';
 import { emptyState } from '../components/ui.js';
 import { icon } from '../components/icons.js';
 
-const PAGE_SIZE = 24;
-
 export function renderJournal(host, state) {
   const years = archiveYears(state.metrics);
-  const totalYears = groupByYear(state.metrics).length;
+  const totalYears = years.length;
 
   host.innerHTML = `
     <section class="view-head reveal">
@@ -26,7 +25,7 @@ export function renderJournal(host, state) {
       <div class="journal-toolbar">
         <label class="search-field">
           ${icon('search', 16)}
-          <input class="field-input" type="search" id="journal-search" placeholder="搜索标题、正文、心境或标签" value="${escapeHtml(state.query)}" aria-label="搜索日记">
+          <input class="field-input" type="search" id="journal-search" placeholder="搜索标题或正文" value="${escapeHtml(state.query)}" aria-label="搜索日记">
         </label>
         <label class="sort-field">
           <span class="sr-only">排序方式</span>
@@ -54,7 +53,7 @@ export function renderJournal(host, state) {
   const countEl = host.querySelector('#journal-count');
   const loadWrap = host.querySelector('#load-more-wrap');
 
-  if (!state.journalLimit) state.journalLimit = PAGE_SIZE;
+  if (!state.journalLimit) state.journalLimit = JOURNAL_PAGE_SIZE;
 
   const currentRecords = () => {
     let records = state.metrics.filter((record) => journalMatches(record, state.query));
@@ -87,22 +86,34 @@ export function renderJournal(host, state) {
     }
     const remaining = records.length - visible.length;
     loadWrap.innerHTML = remaining > 0
-      ? `<button type="button" class="btn load-more" data-action="load-more">加载更早的 ${Math.min(PAGE_SIZE, remaining)} 条 <span>还有 ${remaining} 条</span></button>`
+      ? `<button type="button" class="btn load-more" data-action="load-more">加载更早的 ${Math.min(JOURNAL_PAGE_SIZE, remaining)} 条 <span>还有 ${remaining} 条</span></button>`
       : '';
   };
 
   paintArchives();
   paintList();
 
-  host.querySelector('#journal-search').addEventListener('input', (event) => {
-    state.query = event.target.value;
-    state.journalLimit = PAGE_SIZE;
+  const searchInput = host.querySelector('#journal-search');
+  let searchTimer = 0;
+  let composing = false;
+  const applySearch = () => {
+    clearTimeout(searchTimer);
+    state.query = searchInput.value;
+    state.journalLimit = JOURNAL_PAGE_SIZE;
     paintList();
-  });
+  };
+  const scheduleSearch = () => {
+    if (composing) return;
+    clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(applySearch, SEARCH_DEBOUNCE_MS);
+  };
+  searchInput.addEventListener('compositionstart', () => { composing = true; });
+  searchInput.addEventListener('compositionend', () => { composing = false; scheduleSearch(); });
+  searchInput.addEventListener('input', scheduleSearch);
 
   host.querySelector('#journal-sort').addEventListener('change', (event) => {
     state.sort = event.target.value;
-    state.journalLimit = PAGE_SIZE;
+    state.journalLimit = JOURNAL_PAGE_SIZE;
     paintList();
   });
 
@@ -110,14 +121,14 @@ export function renderJournal(host, state) {
     const btn = event.target.closest('[data-action="filter-year"]');
     if (!btn) return;
     state.year = btn.dataset.year;
-    state.journalLimit = PAGE_SIZE;
+    state.journalLimit = JOURNAL_PAGE_SIZE;
     paintArchives();
     paintList();
   });
 
   loadWrap.addEventListener('click', (event) => {
     if (!event.target.closest('[data-action="load-more"]')) return;
-    state.journalLimit += PAGE_SIZE;
+    state.journalLimit += JOURNAL_PAGE_SIZE;
     paintList();
   });
 }

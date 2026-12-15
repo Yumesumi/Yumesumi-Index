@@ -9,9 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  parseRecordsJSON, isValidDateString, normalizeRecord,
+  parseRecordsJSON, isValidDateString,
 } from '../src/lib/data.js';
-import { readJournalFiles, resolveRecord } from './journal.mjs';
+import { DEFAULT_BASE_VALUE } from '../src/lib/config.js';
+import {
+  readJournalFiles, resolveRecord, sameRecord,
+} from './lib/journal-core.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -35,41 +38,34 @@ function readJSON(file) {
   return JSON.parse(fs.readFileSync(file, 'utf-8'));
 }
 
-function sameRecord(a, b) {
-  return JSON.stringify({
-    title: a.title,
-    body: a.body,
-    mood: a.mood ?? '',
-    energy: a.energy ?? null,
-    tags: a.tags ?? [],
-    cover: a.cover ?? '',
-    ohlc: a.ohlc,
-  }) === JSON.stringify({
-    title: b.title,
-    body: b.body,
-    mood: b.mood ?? '',
-    energy: b.energy ?? null,
-    tags: b.tags ?? [],
-    cover: b.cover ?? '',
-    ohlc: b.ohlc,
-  });
-}
-
 console.log('\n[源数据]');
 const indexPath = path.join(REPO, 'data', 'index.json');
 const recordsPath = path.join(REPO, 'data', 'records.json');
+const eventsPath = path.join(REPO, 'data', 'events.json');
 check('data/index.json 存在', fs.existsSync(indexPath));
 check('data/records.json 存在', fs.existsSync(recordsPath));
+check('data/events.json 存在', fs.existsSync(eventsPath));
 
 const meta = readJSON(indexPath);
 check('基准点位是数字（允许 0）', Number.isFinite(Number(meta.base_value)), String(meta.base_value));
 check('基准日期合法', meta.base_date === '' || isValidDateString(meta.base_date), String(meta.base_date));
 check('频率字段存在', Boolean(meta.frequency), String(meta.frequency));
+const baseValue = Number.isFinite(Number(meta.base_value)) ? Number(meta.base_value) : DEFAULT_BASE_VALUE;
+
+const events = readJSON(eventsPath);
+check('events.json 是数组', Array.isArray(events));
+check('events.json 条目合法', Array.isArray(events) && events.every((e) => (
+  e && isValidDateString(e.date) && typeof e.label === 'string' && e.label.trim()
+)), JSON.stringify(events).slice(0, 120));
 
 const rawRecords = readJSON(recordsPath);
 const parsed = parseRecordsJSON(JSON.stringify(rawRecords));
 check('records.json 全部记录通过校验', parsed.ok, parsed.errors.slice(0, 3).join('；'));
 check('记录数量大于 0', parsed.records.length > 0, String(parsed.records.length));
+check('记录只含规定字段', Array.isArray(rawRecords) && rawRecords.every((r) => (
+  Object.keys(r).every((k) => ['date', 'title', 'body', 'open', 'close'].includes(k))
+  && ['date', 'title', 'body', 'open', 'close'].every((k) => k in r)
+)), '存在多余或缺失字段');
 
 const dates = parsed.records.map((r) => r.date);
 check('日期唯一', new Set(dates).size === dates.length);
@@ -83,14 +79,17 @@ if (fs.existsSync(cnamePath)) {
 
 /* ---------- journal 与 records 同步 ---------- */
 console.log('\n[journal 同步]');
-const entries = readJournalFiles();
+const entries = readJournalFiles(path.join(REPO, 'journal'));
 check('journal/ 至少有一篇日记', entries.length > 0, String(entries.length));
+const journalDates = new Set(entries.map((e) => e.record.date));
+check('journal 不包含旧 .md 日期文件', !fs.readdirSync(path.join(REPO, 'journal')).some((f) => /^\d{4}-\d{2}-\d{2}\.md$/.test(f)));
+
 const byDate = new Map(parsed.records.map((r) => [r.date, r]));
-let previousClose = Number(meta.base_value);
+let previousClose = baseValue;
 const journalOrdered = [...entries].sort((a, b) => (a.record.date < b.record.date ? -1 : 1));
 const unsynced = [];
 const invalid = [];
-const missingImages = [];
+const missingJournal = [];
 
 for (const entry of journalOrdered) {
   const { candidate, errors } = resolveRecord(entry, previousClose);
@@ -98,20 +97,18 @@ for (const entry of journalOrdered) {
     invalid.push(`${entry.fileName}: ${errors.join('；')}`);
     continue;
   }
-  previousClose = candidate.ohlc.close;
+  previousClose = candidate.close;
   const published = byDate.get(candidate.date);
   if (!published) unsynced.push(`${candidate.date} 未合并`);
   else if (!sameRecord(candidate, published)) unsynced.push(`${candidate.date} 内容不一致`);
-
-  if (candidate.cover && !/^https?:\/\//i.test(candidate.cover)) {
-    const imagePath = path.join(REPO, 'public', candidate.cover.replace(/^\.?\//, ''));
-    if (!fs.existsSync(imagePath)) missingImages.push(`${candidate.date} → ${candidate.cover}`);
-  }
+}
+for (const record of parsed.records) {
+  if (!journalDates.has(record.date)) missingJournal.push(record.date);
 }
 
 check('journal 文件全部合法', invalid.length === 0, invalid.slice(0, 3).join(' | '));
 check('journal 全部已合并进 records.json', unsynced.length === 0, unsynced.slice(0, 5).join(' | '));
-check('日记封面图片存在', missingImages.length === 0, missingImages.slice(0, 3).join(' | '));
+check('每条记录都有对应日记源文件', missingJournal.length === 0, missingJournal.slice(0, 5).join('、'));
 
 /* ---------- dist 产物 ---------- */
 if (checkDist) {
@@ -120,10 +117,12 @@ if (checkDist) {
   const distIndexPath = path.join(DIST, 'index.html');
   check('dist/index.html 存在', fs.existsSync(distIndexPath));
   check('dist/data/records.json 存在', fs.existsSync(path.join(DIST, 'data', 'records.json')));
+  check('dist/data/events.json 存在', fs.existsSync(path.join(DIST, 'data', 'events.json')));
   check('dist/CNAME 存在', fs.existsSync(path.join(DIST, 'CNAME')));
   check('dist/.nojekyll 存在', fs.existsSync(path.join(DIST, '.nojekyll')));
   check('dist/fonts/fonts.css 存在', fs.existsSync(path.join(DIST, 'fonts', 'fonts.css')));
   check('dist/brand/logo.svg 存在', fs.existsSync(path.join(DIST, 'brand', 'logo.svg')));
+  check('dist 不再包含图片目录', !fs.existsSync(path.join(DIST, 'images')));
 
   if (fs.existsSync(path.join(DIST, 'CNAME'))) {
     check('产物 CNAME 内容正确', fs.readFileSync(path.join(DIST, 'CNAME'), 'utf-8').trim() === 'index.yumesumi.cyou');

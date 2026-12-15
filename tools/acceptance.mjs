@@ -12,8 +12,6 @@ const TEMP = path.join(REPO, 'tools', '.tmp-acceptance');
 const PORT = 8125;
 const PREFIX = '/Yumesumi-Index';
 const BASE = `http://127.0.0.1:${PORT}`;
-const CHROME = process.env.YSI_CHROME
-  || 'C:/Users/Yumesumi/AppData/Local/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe';
 const records = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'records.json'), 'utf-8'));
 
 let pass = 0;
@@ -61,9 +59,8 @@ let browser = null;
 try {
   check('子路径预览服务器启动', await waitForServer());
 
-  const pw = await import('playwright-core');
-  const { chromium } = pw.default ?? pw;
-  browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+  const { launchChromium } = await import('./lib/browser.mjs');
+  browser = await launchChromium();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   const failed = [];

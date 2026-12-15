@@ -1,6 +1,6 @@
 /* 选择器：时间窗口、范围筛选、检索、归档与分页 */
 
-import { dateToMs, daysBetween, groupByYear, yearOf } from './data.js';
+import { dateToMs, daysBetween, groupByYear } from './data.js';
 
 export const DAY_MS = 86400000;
 
@@ -43,7 +43,7 @@ export function rangeLabel(rangeKey) {
  * 时间窗口以“最后一条记录”为锚点，而不是今天。
  * 这样 7 天 / 30 天等窗口总能落在真实填写过的日期上。
  */
-export function resolveWindow(metrics, rangeKey = '365', customWindow = null) {
+export function resolveWindow(metrics, rangeKey = '90', customWindow = null) {
   if (customWindow && Number.isFinite(customWindow.startMs) && Number.isFinite(customWindow.endMs)
     && customWindow.endMs > customWindow.startMs) {
     return { startMs: customWindow.startMs, endMs: customWindow.endMs };
@@ -83,24 +83,24 @@ export function rangeEmptyHint(metrics, window = null) {
   return `最近一条记录是 ${last.date}，距今 ${gap} 天。`;
 }
 
+const searchCache = new WeakMap();
+
+/** 缓存每条记录的小写检索串，避免每次按键重复拼接与转换 */
+function searchText(record) {
+  let text = searchCache.get(record);
+  if (text === undefined) {
+    text = `${record.title}\n${record.body}`.toLowerCase();
+    searchCache.set(record, text);
+  }
+  return text;
+}
+
 export function journalMatches(record, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
-  const haystack = [
-    record.title, record.body, record.mood, (record.tags || []).join(' '),
-  ].join(' ').toLowerCase();
-  return haystack.includes(q);
-}
-
-export function latestEntries(metrics, count = 4) {
-  return [...metrics].reverse().slice(0, count);
+  return searchText(record).includes(q);
 }
 
 export function archiveYears(records) {
   return groupByYear(records).map(({ year, count }) => ({ year, count }));
-}
-
-export function yearsInRange(records, rangeKey, window) {
-  const filtered = recordsInWindow(records, window);
-  return new Set(filtered.map((r) => yearOf(r.date)));
 }

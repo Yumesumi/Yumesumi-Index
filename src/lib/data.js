@@ -1,22 +1,20 @@
 /* =========================================================
    data.js — 数据加载、校验、指标计算与导出序列化
    纯逻辑模块，不依赖 DOM，可被浏览器与 Node 工具共同使用。
+
+   记录结构（唯一正式格式）：
+     { date, title, body, open, close }
    ========================================================= */
 
-export const BASE_VALUE = 1000;
+import { DEFAULT_BASE_VALUE } from './config.js';
+
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Vite 在构建时注入 base；Node 工具直接 import 时退化为站点根 */
 const BASE_URL = import.meta.env?.BASE_URL || '/';
 
-/** 把站点内路径解析为带 base 的 URL；外链保持不变 */
-export function assetUrl(path) {
-  if (typeof path !== 'string') return '';
-  const value = path.trim();
-  if (!value) return '';
-  if (/^(?:https?:)?\/\//i.test(value)) return value;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
-  return `${BASE_URL}${value.replace(/^\.?\//, '')}`;
+export function dataUrl(path) {
+  return `${BASE_URL}${String(path).replace(/^\.?\//, '')}`;
 }
 
 /* ---------------- 基础工具 ---------------- */
@@ -71,20 +69,9 @@ const longDateFormatter = new Intl.DateTimeFormat('zh-CN', {
   weekday: 'short',
 });
 
-const monthDayFormatter = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'UTC',
-  month: '2-digit',
-  day: '2-digit',
-});
-
 export function formatDateLong(value) {
   if (!isValidDateString(value)) return value || '—';
   return longDateFormatter.format(new Date(`${value}T00:00:00Z`));
-}
-
-export function formatMonthDay(value) {
-  if (!isValidDateString(value)) return value || '—';
-  return monthDayFormatter.format(new Date(`${value}T00:00:00Z`));
 }
 
 export function yearOf(value) {
@@ -100,50 +87,14 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-/** 生成摘要：只截断展示，不改动原始正文 */
-export function summarize(body, max = 120) {
-  const text = String(body ?? '').trim();
-  if (!text) return '';
-  const flat = text.replace(/\s+/g, ' ');
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
-
-/**
- * 图片地址白名单。
- * 允许站内相对路径与 https/http 外链，拒绝 javascript:、data: 等可执行协议。
- */
-export function isSafeImageSource(src) {
-  if (typeof src !== 'string') return false;
-  const value = src.trim();
-  if (!value) return false;
-  if (/^(?:javascript|vbscript|data):/i.test(value)) return false;
-  if (value.startsWith('//')) return false;
-  if (/^https?:\/\//i.test(value)) return true;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
-  return true;
-}
-
 /* ---------------- 校验 ---------------- */
 
-/** 校验开盘价与收盘价，返回错误文案数组 */
-export function validatePrices(ohlc) {
-  const errors = [];
-  if (!ohlc || typeof ohlc !== 'object') {
-    return ['缺少开收盘数据'];
-  }
-  const names = { open: '开盘价', close: '收盘价' };
-  for (const key of ['open', 'close']) {
-    const raw = ohlc[key];
-    const num = typeof raw === 'number' ? raw : Number(raw);
-    if (raw === null || raw === undefined || raw === '') {
-      errors.push(`${names[key]}尚未填写`);
-    } else if (!Number.isFinite(num)) {
-      errors.push(`${names[key]}必须是有效数字`);
-    } else if (!Number.isInteger(num)) {
-      errors.push(`${names[key]}必须是整数`);
-    }
-  }
-  return errors;
+/**
+ * 严格数值：只接受 number，不做 Number(str)/Number(null) 之类的隐式转换。
+ * 缺失、null、空串、空白、布尔值、字符串数字都会返回 null。
+ */
+function strictNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** 校验一条记录（不含派生字段），返回错误文案数组 */
@@ -160,44 +111,27 @@ export function validateRecord(record) {
   if (typeof record.body !== 'string' || !record.body.trim()) {
     errors.push('正文不能为空');
   }
-  if (record.mood != null && typeof record.mood !== 'string') {
-    errors.push('心境必须是文本');
+  for (const [key, label] of [['open', '开盘价'], ['close', '收盘价']]) {
+    const value = record[key];
+    if (value === null || value === undefined || value === '') {
+      errors.push(`${label}尚未填写`);
+    } else if (typeof value !== 'number' || !Number.isFinite(value)) {
+      errors.push(`${label}必须是有效数字`);
+    } else if (!Number.isInteger(value)) {
+      errors.push(`${label}必须是整数`);
+    }
   }
-  if (record.energy != null && record.energy !== '') {
-    const energy = Number(record.energy);
-    if (!Number.isFinite(energy)) errors.push('能量值必须是数字');
-    else if (energy < 0 || energy > 10) errors.push('能量值必须在 0 到 10 之间');
-  }
-  if (record.tags != null && !Array.isArray(record.tags)) {
-    errors.push('标签必须是数组');
-  }
-  if (record.cover != null && record.cover !== '') {
-    if (typeof record.cover !== 'string') errors.push('封面必须是路径文本');
-    else if (!isSafeImageSource(record.cover)) errors.push('封面路径不合法');
-  }
-  errors.push(...validatePrices(record.ohlc));
   return errors;
 }
 
-/** 把原始 JSON 记录规范化为统一结构，缺失字段用空值占位而不是崩溃 */
+/** 把原始 JSON 记录规范化为统一结构，非法值保留为 null 交给 validateRecord 拒绝 */
 export function normalizeRecord(raw) {
-  const ohlc = raw?.ohlc ?? {};
-  const toNum = (v) => {
-    const n = typeof v === 'number' ? v : Number(v);
-    return Number.isFinite(n) ? n : null;
-  };
   return {
     date: typeof raw?.date === 'string' ? raw.date : '',
     title: typeof raw?.title === 'string' ? raw.title : '',
     body: typeof raw?.body === 'string' ? raw.body : '',
-    mood: typeof raw?.mood === 'string' ? raw.mood : '',
-    energy: raw?.energy == null || raw.energy === '' ? null : Number(raw.energy),
-    tags: Array.isArray(raw?.tags) ? raw.tags.filter((t) => typeof t === 'string') : [],
-    cover: typeof raw?.cover === 'string' ? raw.cover.trim() : '',
-    ohlc: {
-      open: toNum(ohlc.open),
-      close: toNum(ohlc.close),
-    },
+    open: strictNumber(raw?.open),
+    close: strictNumber(raw?.close),
   };
 }
 
@@ -229,11 +163,11 @@ export function computeChangePct(close, prevClose) {
  * 为记录补齐派生指标：前收、涨跌额、涨跌幅、相对基准的累计变化。
  * 第一条记录没有前一条正式收盘价，统一以基准点位作为比较对象。
  */
-export function computeMetrics(records, baseValue = BASE_VALUE) {
+export function computeMetrics(records, baseValue = DEFAULT_BASE_VALUE) {
   const sorted = sortRecords(records);
   let prevClose = baseValue;
   return sorted.map((record) => {
-    const close = record.ohlc.close;
+    const close = record.close;
     const change = close - prevClose;
     const changePct = computeChangePct(close, prevClose);
     const cumChange = close - baseValue;
@@ -245,7 +179,7 @@ export function computeMetrics(records, baseValue = BASE_VALUE) {
 }
 
 /** 站点顶部使用的汇总指标 */
-export function computeSummary(metrics, baseValue = BASE_VALUE) {
+export function computeSummary(metrics, baseValue = DEFAULT_BASE_VALUE) {
   const list = metrics;
   if (!list.length) {
     return {
@@ -257,7 +191,6 @@ export function computeSummary(metrics, baseValue = BASE_VALUE) {
       cumChange: null,
       cumPct: null,
       lastDate: null,
-      lastMood: '',
       lastTitle: '',
       baseValue,
     };
@@ -266,13 +199,12 @@ export function computeSummary(metrics, baseValue = BASE_VALUE) {
   return {
     empty: false,
     count: list.length,
-    lastClose: last.ohlc.close,
+    lastClose: last.close,
     lastChange: last.change,
     lastChangePct: last.changePct,
     cumChange: last.cumChange,
     cumPct: last.cumPct,
     lastDate: last.date,
-    lastMood: last.mood,
     lastTitle: last.title,
     baseValue,
   };
@@ -288,29 +220,6 @@ export function movingAverage(values, period) {
     if (i + 1 >= period) out[i] = sum / period;
   }
   return out;
-}
-
-/**
- * 合并正式记录与本地暂存记录。
- * pending 以日期为键：{ mode: 'upsert' | 'delete', record }
- * 同一天的暂存记录覆盖正式记录，但不会产生重复日期。
- */
-export function mergeRecords(published, pending = {}) {
-  const map = new Map();
-  for (const record of published) map.set(record.date, { ...record, pending: false });
-  for (const [date, item] of Object.entries(pending)) {
-    if (!item) continue;
-    if (item.mode === 'delete') {
-      map.delete(date);
-    } else if (item.record) {
-      map.set(date, { ...item.record, pending: true });
-    }
-  }
-  return sortRecords([...map.values()]);
-}
-
-export function pendingDates(pending = {}) {
-  return Object.keys(pending).sort();
 }
 
 /** 按年份归档，返回 [{ year, count, records }]，年份新到旧 */
@@ -333,22 +242,13 @@ export function groupByYear(records) {
 /* ---------------- 序列化与导出 ---------------- */
 
 export function toExportRecords(records) {
-  return records.map((record) => {
-    const out = {
-      date: record.date,
-      title: record.title,
-      body: record.body,
-      mood: record.mood ?? '',
-      energy: record.energy ?? null,
-      tags: Array.isArray(record.tags) ? record.tags : [],
-    };
-    if (record.cover) out.cover = record.cover;
-    out.ohlc = {
-      open: record.ohlc.open,
-      close: record.ohlc.close,
-    };
-    return out;
-  });
+  return records.map((record) => ({
+    date: record.date,
+    title: record.title,
+    body: record.body,
+    open: record.open,
+    close: record.close,
+  }));
 }
 
 /** CSV 单元格转义：逗号、引号、换行都要正确处理 */
@@ -357,27 +257,25 @@ function csvCell(value) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function toCSV(records, baseValue = BASE_VALUE) {
+export function toCSV(records, baseValue = DEFAULT_BASE_VALUE) {
   const metrics = computeMetrics(records, baseValue);
   const header = [
     '日期', '开盘', '收盘',
-    '日涨跌额', '日涨跌幅(%)', '相对基准累计(%)', '标题', '心境', '能量', '标签',
+    '日涨跌额', '日涨跌幅(%)', '相对基准累计(%)', '标题', '正文',
   ];
   const rows = metrics.map((r) => [
     r.date,
-    r.ohlc.open,
-    r.ohlc.close,
+    r.open,
+    r.close,
     String(r.change),
     // 百分比在没有可比基数时为 null，写出空单元格而不是 0.00
     Number.isFinite(r.changePct) ? r.changePct.toFixed(2) : '',
     Number.isFinite(r.cumPct) ? r.cumPct.toFixed(2) : '',
     r.title,
-    r.mood,
-    r.energy ?? '',
-    (r.tags || []).join(' '),
+    r.body,
   ]);
   // BOM 让 Excel 正确识别 UTF-8 中文
-  return `﻿${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 /** 解析并校验一份 JSON 记录文件，任何结构问题都拒绝而不是静默覆盖 */
@@ -415,7 +313,7 @@ export function parseRecordsJSON(text) {
 /* ---------------- 加载 ---------------- */
 
 async function fetchJSON(path) {
-  const response = await fetch(assetUrl(path), { cache: 'no-cache' });
+  const response = await fetch(dataUrl(path), { cache: 'no-cache' });
   if (!response.ok) {
     throw new Error(`${path} 加载失败（HTTP ${response.status}）`);
   }
@@ -431,12 +329,21 @@ export async function loadIndex() {
     // 基准可以是 0（此时没有可比基数，累计百分比显示为「—」），
     // 所以不能用 || 兜底，也不能把 null 当成 0
     base_value: meta.base_value === null || meta.base_value === undefined || meta.base_value === ''
-      ? BASE_VALUE
-      : (Number.isFinite(Number(meta.base_value)) ? Number(meta.base_value) : BASE_VALUE),
+      ? DEFAULT_BASE_VALUE
+      : (Number.isFinite(Number(meta.base_value)) ? Number(meta.base_value) : DEFAULT_BASE_VALUE),
     base_date: isValidDateString(meta.base_date) ? meta.base_date : '',
     frequency: meta.frequency ?? 'daily',
     data_mode: meta.data_mode ?? 'manual',
   };
+}
+
+/** 图表事件标记：只接受合法日期与非空标签 */
+export async function loadEvents() {
+  const raw = await fetchJSON('data/events.json');
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && isValidDateString(item.date) && typeof item.label === 'string' && item.label.trim())
+    .map((item) => ({ date: item.date, label: item.label.trim() }));
 }
 
 /**

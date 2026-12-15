@@ -30,24 +30,16 @@ function git(args, cwd = repo) {
 
 console.log('\n[搭建沙箱]');
 fs.mkdirSync(repo, { recursive: true });
-// 复制必要文件，模拟真实仓库
-for (const f of ['index.html', 'package-less']) {
-  const src = path.join(REAL_REPO, f);
-  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(repo, f));
-}
 fs.cpSync(path.join(REAL_REPO, 'data'), path.join(repo, 'data'), { recursive: true });
 fs.cpSync(path.join(REAL_REPO, 'src'), path.join(repo, 'src'), { recursive: true });
 fs.cpSync(path.join(REAL_REPO, 'tools'), path.join(repo, 'tools'), { recursive: true });
 fs.cpSync(path.join(REAL_REPO, 'journal'), path.join(repo, 'journal'), { recursive: true });
-// 沙箱从干净状态开始：只保留模板，清掉可能存在的日记文件
+// 沙箱从干净状态开始：只保留模板，清掉真实日记日期文件
 for (const f of fs.readdirSync(path.join(repo, 'journal'))) {
-  if (/^\d{4}-\d{2}-\d{2}\.md$/.test(f)) fs.unlinkSync(path.join(repo, 'journal', f));
+  if (/^\d{4}-\d{2}-\d{2}\.(txt|md)$/.test(f)) fs.unlinkSync(path.join(repo, 'journal', f));
 }
-// 数据文件也置空：本用例断言的是「从零新增」的行为，
-// 不能受真实仓库当前已有记录的影响
 fs.writeFileSync(path.join(repo, 'data', 'records.json'), '[]\n', 'utf-8');
-// 基准固定为 1000：本用例要验证 open 的缺省补全规则，
-// 需要一个已知的基准值，不能跟着真实仓库的基准设置变
+// 基准固定为 1000，方便断言 open 缺省补全规则
 const indexMeta = JSON.parse(fs.readFileSync(path.join(repo, 'data', 'index.json'), 'utf-8'));
 indexMeta.base_value = 1000;
 fs.writeFileSync(path.join(repo, 'data', 'index.json'), `${JSON.stringify(indexMeta, null, 2)}\n`, 'utf-8');
@@ -67,17 +59,17 @@ const journalCmd = (args) => run(NODE, [path.join(repo, 'tools', 'journal.mjs'),
 const recordsFile = path.join(repo, 'data', 'records.json');
 const readRecords = () => JSON.parse(fs.readFileSync(recordsFile, 'utf-8'));
 
-console.log('\n[new：创建模板]');
+console.log('\n[new：创建纯文本日记模板]');
 {
   const r = journalCmd(['new', '2026-10-27']);
   check('new 命令成功', r.status === 0, r.stderr);
-  const f = path.join(repo, 'journal', '2026-10-27.md');
-  check('文件已创建', fs.existsSync(f));
+  const f = path.join(repo, 'journal', '2026-10-27.txt');
+  check('创建 .txt 文件', fs.existsSync(f));
   const content = fs.readFileSync(f, 'utf-8');
   check('含 title 字段', content.includes('title:'));
   check('含 close 字段', content.includes('close:'));
-  check('含正文占位', content.includes('在这里写正文'));
-  // 重复创建应被拒绝
+  check('模板不含旧字段', !/mood:|energy:|tags:|cover:/.test(content));
+  check('模板正文留空', content.trim().endsWith('---'));
   const r2 = journalCmd(['new', '2026-10-27']);
   check('重复创建被拒绝', r2.status !== 0);
 }
@@ -87,16 +79,14 @@ console.log('\n[check：空模板应报错]');
   const r = journalCmd(['check']);
   check('check 检测出校验失败', r.status !== 0);
   check('提示 close 缺失', r.stdout.includes('收盘价') || r.stdout.includes('close'), r.stdout.slice(0, 300));
+  check('提示正文不能为空', r.stdout.includes('正文'), r.stdout.slice(0, 400));
 }
 
 console.log('\n[编辑成合法内容]');
 {
-  const f = path.join(repo, 'journal', '2026-10-27.md');
+  const f = path.join(repo, 'journal', '2026-10-27.txt');
   fs.writeFileSync(f, `---
 title: 不急着给今天下结论
-mood: 平静 · 认真
-energy: 7
-tags: 生活, 自我观察
 open: 1000
 close: 1086
 ---
@@ -111,6 +101,20 @@ console.log('\n[check：合法内容应通过]');
   check('报告将新增 1 条', r.stdout.includes('新增 1 条'), r.stdout);
 }
 
+console.log('\n[旧字段被拒绝]');
+{
+  const f = path.join(repo, 'journal', '2026-10-30.txt');
+  fs.writeFileSync(f, `---
+title: 带旧字段
+mood: 平静
+close: 1000
+---
+正文`, 'utf-8');
+  const r = journalCmd(['check']);
+  check('mood 等旧字段导致校验失败', r.status !== 0 && r.stdout.includes('未知字段'), r.stdout.slice(0, 300));
+  fs.unlinkSync(f);
+}
+
 console.log('\n[commit：合并并提交推送]');
 {
   const r = journalCmd(['commit']);
@@ -119,43 +123,40 @@ console.log('\n[commit：合并并提交推送]');
 
   const recs = readRecords();
   check('records.json 新增 1 条', recs.length === 1, String(recs.length));
+  check('记录为扁平新结构', recs[0] && ['date', 'title', 'body', 'open', 'close'].every((k) => k in recs[0]) && !('ohlc' in recs[0]));
   check('日期正确', recs[0]?.date === '2026-10-27');
   check('标题正确', recs[0]?.title === '不急着给今天下结论');
   check('正文完整', recs[0]?.body === '今天写了一些东西。');
-  check('开收盘正确', recs[0]?.ohlc.open === 1000 && recs[0]?.ohlc.close === 1086);
-  check('标签为数组', Array.isArray(recs[0]?.tags) && recs[0].tags.length === 2);
+  check('开收盘正确', recs[0]?.open === 1000 && recs[0]?.close === 1086);
+  check('不含已移除字段', recs[0] && !('mood' in recs[0]) && !('tags' in recs[0]) && !('cover' in recs[0]));
 
   const log = git(['log', '--oneline']).stdout.trim().split('\n');
   check('产生了新提交', log.length === 2, log.join(' | '));
   check('提交信息含日期', log[0].includes('2026-10-27'), log[0]);
-
-  const remoteLog = run('git', ['--git-dir', remote, 'log', '--oneline', 'main'], sandbox).stdout.trim().split('\n');
-  check('提交已推送到远端', remoteLog.length === 2, remoteLog.join(' | '));
 }
 
 console.log('\n[同日期再次提交：更新而非重复]');
 {
-  const f = path.join(repo, 'journal', '2026-10-27.md');
+  const f = path.join(repo, 'journal', '2026-10-27.txt');
   fs.writeFileSync(f, `---
 title: 改过的标题
 close: 1090
 ---
 
 改过的正文。`, 'utf-8');
-
   const r = journalCmd(['commit']);
   check('commit 成功', r.status === 0, `${r.stdout}\n${r.stderr}`);
   const recs = readRecords();
   check('记录数仍为 1（没有重复）', recs.length === 1, String(recs.length));
   check('标题已更新', recs[0]?.title === '改过的标题');
   check('正文已更新', recs[0]?.body === '改过的正文。');
-  check('收盘价已更新', recs[0]?.ohlc.close === 1090);
-  check('缺省 open 取上一条收盘（此为第一条，取沙箱基准 1000）', recs[0]?.ohlc.open === 1000, String(recs[0]?.ohlc.open));
+  check('收盘价已更新', recs[0]?.close === 1090);
+  check('缺省 open 取上一条收盘（此为第一条，取沙箱基准 1000）', recs[0]?.open === 1000, String(recs[0]?.open));
 }
 
 console.log('\n[新增第二天：open 应取上一条收盘]');
 {
-  const f = path.join(repo, 'journal', '2026-10-29.md');
+  const f = path.join(repo, 'journal', '2026-10-29.txt');
   fs.writeFileSync(f, `---
 title: 第二天
 close: 1100
@@ -167,15 +168,34 @@ close: 1100
   const recs = readRecords();
   check('记录数为 2', recs.length === 2, String(recs.length));
   const second = recs.find((x) => x.date === '2026-10-29');
-  check('第二天的 open 取上一条收盘 1090', second?.ohlc.open === 1090, String(second?.ohlc.open));
+  check('第二天的 open 取上一条收盘 1090', second?.open === 1090, String(second?.open));
   check('缺失的 10-28 没有被补造成记录', !recs.some((x) => x.date === '2026-10-28'));
+}
+
+console.log('\n[回归：单日 commit 且 open 缺失仍取已有时间线前收]');
+{
+  const f = path.join(repo, 'journal', '2026-11-02.txt');
+  fs.writeFileSync(f, `---
+title: 单日提交
+close: 1150
+---
+
+单日提交正文。`, 'utf-8');
+  const r = journalCmd(['commit', '2026-11-02']);
+  check('单日 commit 成功', r.status === 0, `${r.stdout}\n${r.stderr}`);
+  const rec = readRecords().find((x) => x.date === '2026-11-02');
+  check('单日 commit 的 open 取 10-29 收盘 1100', rec?.open === 1100, String(rec?.open));
+  const filesInCommit = git(['show', '--name-only', '--pretty=format:', 'HEAD']).stdout.trim().split('\n').filter(Boolean);
+  check('单日 commit 只含相关文件', filesInCommit.length === 2
+    && filesInCommit.includes('data/records.json')
+    && filesInCommit.includes('journal/2026-11-02.txt'), filesInCommit.join(' | '));
 }
 
 console.log('\n[非法价格：拒绝且不修改数据]');
 {
   const before = fs.readFileSync(recordsFile, 'utf-8');
   const commitsBefore = git(['rev-list', '--count', 'HEAD']).stdout.trim();
-  const f = path.join(repo, 'journal', '2026-11-01.md');
+  const f = path.join(repo, 'journal', '2026-11-01.txt');
   fs.writeFileSync(f, `---
 title: 坏数据
 open: 1000
@@ -188,8 +208,7 @@ close: 850.5
   check('commit 被拒绝', r.status !== 0);
   check('提示收盘价必须为整数', r.stdout.includes('整数'), r.stdout.slice(0, 400));
   check('records.json 未被修改', fs.readFileSync(recordsFile, 'utf-8') === before);
-  check('未产生新提交', git(['rev-list', '--count', 'HEAD']).stdout.trim() === commitsBefore,
-    `${commitsBefore} → ${git(['rev-list', '--count', 'HEAD']).stdout.trim()}`);
+  check('未产生新提交', git(['rev-list', '--count', 'HEAD']).stdout.trim() === commitsBefore);
 
   fs.unlinkSync(f);
 }
@@ -198,12 +217,11 @@ console.log('\n[没有对应日记文件的记录：保留不删]');
 {
   const recs = readRecords();
   recs.push({
-    date: '2026-09-01', title: '只存在于 JSON 的记录', body: 'x', mood: '', energy: null, tags: [],
-    ohlc: { open: 1000, close: 1000 },
+    date: '2026-09-01', title: '只存在于 JSON 的记录', body: 'x', open: 1000, close: 1000,
   });
   fs.writeFileSync(recordsFile, `${JSON.stringify(recs, null, 2)}\n`, 'utf-8');
 
-  const f = path.join(repo, 'journal', '2026-12-01.md');
+  const f = path.join(repo, 'journal', '2026-12-01.txt');
   fs.writeFileSync(f, `---
 title: 新的一天
 close: 1200
@@ -220,15 +238,22 @@ close: 1200
 
 console.log('\n[同步到远端后站点可读取]');
 {
-  // 裸仓库没有 worktree，需用 --git-dir 明确指定
   const pushed = run('git', ['--git-dir', remote, 'show', 'main:data/records.json'], sandbox);
   const parsed = JSON.parse(pushed.stdout);
   check('远端 records.json 可解析', Array.isArray(parsed));
   check('远端含最新记录', parsed.some((x) => x.date === '2026-12-01'));
-  const pushedJournal = run('git', ['--git-dir', remote, 'show', 'main:journal/2026-12-01.md'], sandbox);
+  const pushedJournal = run('git', ['--git-dir', remote, 'show', 'main:journal/2026-12-01.txt'], sandbox);
   check('远端同时包含日记源文件', pushedJournal.status === 0);
   const remoteLog = run('git', ['--git-dir', remote, 'log', '--oneline', 'main'], sandbox).stdout.trim().split('\n');
-  check('远端提交数正确', remoteLog.length === 5, `实际=${remoteLog.length}`);
+  check('远端提交数正确', remoteLog.length === 6, `实际=${remoteLog.length}`);
+}
+
+console.log('\n[prune：同时删除记录与源文件]');
+{
+  const r = journalCmd(['prune', '2026-11-02', '--force']);
+  check('prune 成功', r.status === 0, `${r.stdout}\n${r.stderr}`);
+  check('记录已删除', !readRecords().some((x) => x.date === '2026-11-02'));
+  check('对应 journal 文件已删除', !fs.existsSync(path.join(repo, 'journal', '2026-11-02.txt')));
 }
 
 console.log('\n[清理]');

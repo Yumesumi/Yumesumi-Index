@@ -73,10 +73,6 @@ export function closeModal() {
   lastFocused = null;
 }
 
-export function isModalOpen() {
-  return !!document.querySelector('#modal-root .modal');
-}
-
 export function toast(message, kind = '') {
   const node = document.getElementById('toast');
   node.textContent = message;

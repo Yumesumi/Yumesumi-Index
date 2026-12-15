@@ -15,7 +15,6 @@ export function entryRow(record, index = 0) {
       <time datetime="${record.date}" title="${formatDateLong(record.date)}">${record.date.replaceAll('-', '.')}</time>
       <span class="journal-row-title">${escapeHtml(record.title)}</span>
       <span class="journal-row-side">
-        ${record.pending ? '<span class="badge badge-warn">待发布</span>' : ''}
         ${icon('arrowRight', 14)}
       </span>
     </button>`;
@@ -25,15 +24,9 @@ export function entryMetaHtml(record) {
   const dir = directionClass(record.change);
   const cumDir = directionClass(record.cumChange);
   return `
-    <div class="entry-meta detail-meta">
-      ${record.mood ? `<span class="meta-mood">${escapeHtml(record.mood)}</span>` : ''}
-      ${Number.isFinite(record.energy) ? `<span class="meta-num">能量 ${record.energy}</span>` : ''}
-      ${(record.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('')}
-      ${record.pending ? '<span class="badge badge-warn">待发布</span>' : ''}
-    </div>
     <div class="quote-strip">
-      <div><span>开盘</span><b>${formatNumber(record.ohlc.open)}</b></div>
-      <div><span>收盘</span><b>${formatNumber(record.ohlc.close)}</b></div>
+      <div><span>开盘</span><b>${formatNumber(record.open)}</b></div>
+      <div><span>收盘</span><b>${formatNumber(record.close)}</b></div>
       <div><span>日变化</span><b class="${dir}">${formatSigned(record.change)} <small>${formatPct(record.changePct)}</small></b></div>
       <div><span>累计</span><b class="${cumDir}">${formatSigned(record.cumChange)} <small>${formatPct(record.cumPct)}</small></b></div>
     </div>`;

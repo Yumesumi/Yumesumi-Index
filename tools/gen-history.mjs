@@ -9,6 +9,7 @@
      · 缓慢上涨与持续阴跌阶段的日波动上限约 ±2.5%
      · 大趋势交界处安排数日 ±5% 内的多空博弈
      · 2026-11-05 至 2026-11-23 按事件涨跌幅逐日波动
+     · 日记正文为纯文本，头部只含 title/open/close
      · 只记录指数变化，不写生活与情绪
 
    用法：
@@ -16,6 +17,7 @@
      node tools/gen-history.mjs --dry      只打印计划
      node tools/gen-history.mjs --stats    打印统计
      node tools/gen-history.mjs --dump     打印全部日期与收盘
+     node tools/gen-history.mjs --force    覆盖已有 journal/*.txt（先备份手写日记）
 
    曲线构造：以 ANCHORS 为控制点按日线性插值，再叠加带种子的
    日级噪声；噪声在每个区间两端收敛到 0，锚点日期取精确整数。
@@ -36,7 +38,6 @@ const CRASH_START = '2026-10-29';
 const CRASH_FACTOR = 1.105;
 const EVENT_END = '2026-11-04';
 const CRASH_END = EVENT_END;
-const OUTLOOK_END = '2026-11-23';
 const EVENT_DAYS = {
   '2026-11-04': {
     close: -30000,
@@ -397,7 +398,7 @@ function makeBody(date, ohlc, isCrash, event, outlook) {
 function journalContent(date, ohlc, prevClose, index, total, ctx) {
   const title = makeTitle(date, ohlc, prevClose, index, total, ctx);
   const body = makeBody(date, ohlc, ctx.crash, ctx.event, ctx.outlook);
-  return `---\ntitle:${title}\nopen:${ohlc.open}\nclose:${ohlc.close}\n---\n${body}\n`;
+  return `---\ntitle: ${title}\nopen: ${ohlc.open}\nclose: ${ohlc.close}\n---\n\n${body}\n`;
 }
 
 /* ---------------- 入口 ---------------- */
@@ -468,10 +469,20 @@ if (args.includes('--dump')) {
 }
 if (args.includes('--dry')) process.exit(0);
 
+// 安全护栏：已有日记文件时默认拒绝覆盖，避免误删手写内容
+const existingJournal = fs.existsSync(JOURNAL_DIR)
+  ? fs.readdirSync(JOURNAL_DIR).filter((f) => /^\d{4}-\d{2}-\d{2}\.(txt|md)$/.test(f))
+  : [];
+if (existingJournal.length && !args.includes('--force')) {
+  console.error(`✗ journal/ 中已有 ${existingJournal.length} 篇日记文件，拒绝覆盖。`);
+  console.error('  如确认要重建生成数据，请先备份手写日记并传入 --force。');
+  process.exit(1);
+}
+
 // 清理旧日记
 if (fs.existsSync(JOURNAL_DIR)) {
   for (const file of fs.readdirSync(JOURNAL_DIR)) {
-    if (/^\d{4}-\d{2}-\d{2}\.md$/.test(file)) fs.unlinkSync(path.join(JOURNAL_DIR, file));
+    if (/^\d{4}-\d{2}-\d{2}\.(txt|md)$/.test(file)) fs.unlinkSync(path.join(JOURNAL_DIR, file));
   }
 }
 
@@ -479,7 +490,7 @@ entries.forEach((entry, index) => {
   const content = journalContent(
     entry.date, entry.ohlc, entry.prevClose, index, entries.length, entry.ctx,
   );
-  fs.writeFileSync(path.join(JOURNAL_DIR, `${entry.date}.md`), content, 'utf-8');
+  fs.writeFileSync(path.join(JOURNAL_DIR, `${entry.date}.txt`), content, 'utf-8');
 });
 
 console.log(`✓ 已生成 ${entries.length} 篇日频日记到 journal/`);

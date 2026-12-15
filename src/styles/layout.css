@@ -471,40 +471,6 @@ html.is-scrolled .topbar {
   flex: 1;
 }
 
-.pending-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  margin: 0 var(--ys-gutter);
-  padding: 0.65rem 0.9rem;
-  border: 1px solid rgb(185 168 240 / 20%);
-  border-radius: var(--ys-radius-md);
-  background: linear-gradient(100deg, rgb(109 79 196 / 18%), rgb(109 79 196 / 6%));
-  font-size: 0.74rem;
-  color: var(--ys-text-secondary);
-}
-
-.pending-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ys-lavender);
-  box-shadow: 0 0 12px var(--ys-lavender);
-  flex: none;
-}
-
-.pending-text b { color: var(--ys-text); }
-.pending-hint { color: var(--ys-text-muted); }
-.pending-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-inline-start: auto;
-}
-
-.pending-actions .btn { margin-inline-start: 0; }
-
 /* ---------- 页脚 ---------- */
 
 .footer {
@@ -667,9 +633,6 @@ html.is-scrolled .topbar {
   .topbar-actions .hide-mobile { display: none; }
   .site-return { padding-inline: 0.6rem; }
   .site-return-label { display: none; }
-  .pending-bar { margin-inline: var(--ys-gutter); }
-  .pending-hint { display: none; }
-  .pending-actions { width: 100%; margin-inline-start: 0; justify-content: flex-end; flex-wrap: wrap; }
   .amb-grain { opacity: 0.035; }
   .amb-shooting { display: none; }
 }
