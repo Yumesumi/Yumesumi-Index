@@ -67,7 +67,8 @@ const httpRes = await fetchRetry(httpUrl, { redirect: 'manual' });
 check('HTTP 跳转到 HTTPS', [301, 302, 307, 308].includes(httpRes.status) && (httpRes.headers.get('location') || '').startsWith('https://'), `${httpRes.status} ${httpRes.headers.get('location')}`);
 
 const { launchChromium } = await import('./lib/browser.mjs');
-const proxy = process.env.YSI_PROXY || process.env.HTTPS_PROXY;
+// 只使用显式指定的 YSI_PROXY，避免继承宿主环境的 HTTPS_PROXY 导致 Chromium 走错代理
+const proxy = process.env.YSI_PROXY;
 const browser = await launchChromium({
   args: proxy ? [`--proxy-server=${proxy}`] : [],
 });
